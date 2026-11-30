@@ -3,7 +3,7 @@ import json, os, subprocess, time, urllib.request
 from PIL import Image
 
 root = os.path.expanduser("~/projects/live-meeting-transcriber")
-img = f"{root}/dist/LiveMeetingTranscriber-0.1.0-x86_64.AppImage"
+img = f"{root}/dist/LiveMeetingTranscriber-0.1.1-x86_64.AppImage"
 shots = f"{root}/docs"
 os.makedirs(shots, exist_ok=True)
 env = dict(os.environ, XDG_RUNTIME_DIR=f"/run/user/{os.getuid()}", WAYLAND_DISPLAY="wayland-1",

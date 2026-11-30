@@ -1,7 +1,7 @@
 """Launch the AppImage with a minimal environment (no project venv, no uv) and run a short session through it."""
 import os, signal, subprocess, time, urllib.request, json
 root = os.path.expanduser("~/projects/live-meeting-transcriber")
-img = f"{root}/dist/LiveMeetingTranscriber-0.1.0-x86_64.AppImage"
+img = f"{root}/dist/LiveMeetingTranscriber-0.1.1-x86_64.AppImage"
 env = {"HOME": os.environ["HOME"], "PATH": "/usr/bin:/bin:/usr/sbin", "XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}",
        "WAYLAND_DISPLAY": "wayland-1", "XDG_DATA_HOME": os.path.expanduser("~/.hermes/cache/scratch/appimage-data")}
 app = subprocess.Popen([img, "--demo", f"{root}/data/ja_nhk.wav", "--demo-seconds", "40", "--model", "multi", "--lang", "ja-JP"],

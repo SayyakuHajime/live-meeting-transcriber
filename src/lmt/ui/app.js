@@ -84,7 +84,7 @@ function onMessage(m) {
     case "levels":
       S.elapsed = m.elapsed; S.lag = m.lag; setMeter("mic", m.mic); setMeter("sys", m.sys);
       $("#timer").textContent = clock(S.elapsed);
-      $("#chip-lag .chip-text").textContent = (m.lag < 1 ? Math.round(m.lag * 1000) + " ms" : m.lag.toFixed(1) + " s") + " lag"; break;
+      $("#chip-lag .chip-text").textContent = (m.lag < 0.05 ? "live" : m.lag < 1 ? Math.round(m.lag * 1000) + " ms lag" : m.lag.toFixed(1) + " s lag"); break;
     case "warn": toast(m.message, true, "warn"); break;
     case "error": toast(m.message, true); break;
   }

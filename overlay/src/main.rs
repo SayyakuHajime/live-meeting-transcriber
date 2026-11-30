@@ -309,14 +309,14 @@ const MUTED: Color = Color::from_rgb(0.62, 0.64, 0.68);
 fn btn_style(bg: Option<Color>, fg: Color) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_, status| {
         let hover = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let base = bg.unwrap_or(Color::from_rgba(1.0, 1.0, 1.0, if hover { 0.12 } else { 0.0 }));
+        let base = bg.unwrap_or(Color::from_rgba(1.0, 1.0, 1.0, if hover { 0.16 } else { 0.06 }));
         let background = if bg.is_some() && hover { Color { a: 0.88, ..base } } else { base };
-        button::Style { background: Some(background.into()), text_color: fg, border: Border { radius: 8.0.into(), ..Default::default() }, ..Default::default() }
+        button::Style { background: Some(background.into()), text_color: fg, border: Border { radius: 8.0.into(), width: if bg.is_some() { 0.0 } else { 1.0 }, color: Color::from_rgba(1.0, 1.0, 1.0, 0.10) }, ..Default::default() }
     }
 }
 
 fn small_btn<'a>(label: &'a str, msg: Message) -> Element<'a, Message> {
-    button(text(label).size(13)).padding([4, 9]).style(btn_style(None, INK)).on_press(msg).into()
+    button(text(label).size(13)).padding([6, 11]).style(btn_style(None, INK)).on_press(msg).into()
 }
 
 async fn copy_text(text: String) -> Result<(), String> {
@@ -527,7 +527,7 @@ fn view(app: &App) -> Element<'_, Message> {
     } else if app.engine != "ready" {
         (Color::from_rgb(0.83, 0.23, 0.25), format!("Engine {}", app.engine))
     } else if app.recording {
-        (Color::from_rgb(0.83, 0.23, 0.25), format!("Live {}  ·  lag {:.1}s", clock(app.elapsed), app.lag))
+        (Color::from_rgb(0.83, 0.23, 0.25), if app.lag >= 0.5 { format!("Live {}  ·  {:.1}s behind", clock(app.elapsed), app.lag) } else { format!("Live {}", clock(app.elapsed)) })
     } else {
         (Color::from_rgb(0.30, 0.70, 0.44), "Ready".to_string())
     };
@@ -537,10 +537,10 @@ fn view(app: &App) -> Element<'_, Message> {
                 container(Space::new()).width(8).height(8).style(move |_| container::Style { background: Some(dot.into()), border: Border { radius: 4.0.into(), ..Default::default() }, ..Default::default() }),
                 text(status).size(13).color(MUTED),
                 Space::new().width(Length::Fill),
-                text("Text").size(12).color(MUTED),
+                text("Aa").size(13).color(MUTED),
                 small_btn("−", Message::Font(-1.0)),
                 small_btn("+", Message::Font(1.0)),
-                text("Glass").size(12).color(MUTED),
+                text("◐").size(14).color(MUTED),
                 small_btn("−", Message::Opacity(-0.08)),
                 small_btn("+", Message::Opacity(0.08)),
                 if app.turns.iter().any(|t| !t.romaji.is_empty()) { Element::from(button(text(if app.saved.romaji { "Romaji on" } else { "Romaji off" }).size(12)).padding([3, 8]).style(btn_style(None, if app.saved.romaji { INK } else { MUTED })).on_press(Message::ToggleRomaji)) } else { Space::new().into() },
@@ -586,19 +586,19 @@ fn view(app: &App) -> Element<'_, Message> {
     let note = text(app.note.clone()).size(12).color(Color::from_rgb(0.95, 0.55, 0.55));
     let footer = row![
         rec,
-        text(clock(if app.recording { app.elapsed } else { 0.0 })).size(13).color(MUTED),
         note,
         Space::new().width(Length::Fill),
         small_btn("Copy", Message::Copy),
         small_btn("Settings", Message::Settings),
-        small_btn(if app.quit_armed { "Quit?" } else { "Quit" }, Message::Quit),
+        Space::new().width(10),
+        button(text(if app.quit_armed { "Click again to quit" } else { "Quit" }).size(13)).padding([6, 11]).style(btn_style(if app.quit_armed { Some(Color::from_rgb(0.78, 0.18, 0.21)) } else { None }, if app.quit_armed { Color::WHITE } else { Color::from_rgb(0.95, 0.55, 0.55) })).on_press(Message::Quit),
     ]
     .spacing(6)
     .width(Length::Fill)
     .align_y(iced::Alignment::Center)
     .padding(Padding { top: 8.0, right: 30.0, bottom: 8.0, left: 12.0 }); // right: keep clear of the resize grip
 
-    let grip = mouse_area(container(text("◢").size(14).color(Color { a: 0.5, ..MUTED })).padding([0, 4])).on_press(Message::Press(Drag::Resize)).interaction(mouse::Interaction::ResizingDiagonallyDown);
+    let grip = mouse_area(container(text("◢").size(14).color(Color { a: 0.85, ..MUTED })).padding([0, 4])).on_press(Message::Press(Drag::Resize)).interaction(mouse::Interaction::ResizingDiagonallyDown);
 
     let alpha = app.saved.opacity;
     let panel = container(column![header, body, footer]).width(Length::Fill).height(Length::Fill).style(move |_| container::Style {
