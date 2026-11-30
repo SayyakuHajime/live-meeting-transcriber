@@ -1,0 +1,25 @@
+#!/bin/sh
+# Live Meeting Transcriber AppImage entry point.
+#   (no args)                 start the app: backend + floating window
+#   toggle|start|stop|status  control a running instance (bind "toggle" to a global shortcut)
+#   --install-menu            add a launcher to your application menu (user-level, no root)
+#   anything else             passed to `lmt` (e.g. --model multi --lang ja-JP)
+HERE="$(dirname "$(readlink -f "$0")")"
+export PATH="$HERE/usr/bin:$PATH"
+export PYTHONPATH="$HERE/usr/lib/lmt-site"
+export PYTHONDONTWRITEBYTECODE=1          # the AppImage is read-only
+export LMT_OVERLAY="$HERE/usr/bin/lmt-overlay"
+PY="$HERE/usr/python/bin/python3"
+
+case "$1" in
+  toggle|start|stop|status) exec "$PY" -m lmt "$@" ;;
+  --install-menu)
+    SELF="${APPIMAGE:-$0}"
+    mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/256x256/apps"
+    cp "$HERE/lmt.png" "$HOME/.local/share/icons/hicolor/256x256/apps/lmt.png"
+    sed "s|^Exec=.*|Exec=\"$SELF\"|" "$HERE/lmt.desktop" > "$HOME/.local/share/applications/lmt.desktop"
+    echo "Installed: $HOME/.local/share/applications/lmt.desktop  ->  $SELF"
+    echo "Keep the AppImage at that path (move it first if you want it elsewhere, then re-run --install-menu)."
+    exit 0 ;;
+esac
+exec "$PY" -m lmt --overlay "$@"

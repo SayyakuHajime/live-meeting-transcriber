@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Live Meeting Transcriber
+GenericName=Live captions
+Comment=Local live captions with speaker labels for any meeting
+Exec=lmt
+Icon=lmt
+Terminal=false
+Categories=AudioVideo;Audio;Utility;
+Keywords=transcription;captions;meeting;subtitles;speech;

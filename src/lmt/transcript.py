@@ -1,0 +1,229 @@
+"""Transcript model: segments, speaker registry, echo filter, persistence and exports."""
+from __future__ import annotations
+
+import difflib
+import json
+import re
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from .romaji import to_romaji
+
+_CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\u3000-\u303f\uff00-\uffef]")
+
+
+def join_text(a: str, b: str) -> str:
+    """Join two lines of speech: no space between Japanese/Chinese text, a space otherwise."""
+    return a + b if (a and _CJK.match(a[-1])) or (b and _CJK.match(b[0])) else a + " " + b
+
+MIC, SYS = "mic", "sys"
+
+# A pause longer than this (seconds) between two lines from the same speaker starts a new line/paragraph.
+PAUSE_GAP = 2.0
+
+
+@dataclass
+class Segment:
+    id: int
+    channel: str          # "mic" | "sys"
+    speaker: str          # stable key: "you", "sys:1", "sys:2", ...
+    text: str
+    start: float          # seconds since session start
+    end: float
+    romaji: str = ""      # Hepburn reading, only for Japanese text
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9' ]+", "", s.lower()).strip()
+
+
+def split_by_speaker(text: str, words: list[dict]) -> list[tuple[int | None, str, float, float]]:
+    """Split one final into runs of consecutive same-speaker words.
+
+    Returns (raw_speaker, text, start, end). Uses the punctuated `text` when the
+    token count matches the word list, otherwise falls back to joining words.
+    """
+    if not words:
+        return [(None, text.strip(), 0.0, 0.0)] if text.strip() else []
+    runs: list[list[dict]] = []
+    for w in words:
+        if runs and runs[-1][0].get("speaker") == w.get("speaker"):
+            runs[-1].append(w)
+        else:
+            runs.append([w])
+    tokens = text.split()
+    aligned = len(tokens) == len(words)
+    out, i = [], 0
+    for run in runs:
+        n = len(run)
+        chunk = " ".join(tokens[i:i + n]) if aligned else " ".join(w["word"] for w in run)
+        i += n
+        out.append((run[0].get("speaker"), chunk.strip(), float(run[0]["start"]), float(run[-1]["end"])))
+    return out
+
+
+@dataclass
+class Transcript:
+    session_id: str
+    title: str = "Untitled meeting"
+    segments: list[Segment] = field(default_factory=list)
+    names: dict[str, str] = field(default_factory=dict)       # speaker key -> display name
+    _ordinals: dict[str, int] = field(default_factory=dict)   # raw "sys:<id>" -> 1..n by first appearance
+    _next_id: int = 0
+    persist_path: Path | None = None
+
+    # ---- speakers -------------------------------------------------------
+    def speaker_key(self, channel: str, raw: int | None) -> str:
+        if channel == MIC:
+            return "you"
+        if raw is None:
+            return "others"
+        k = f"sys:{raw}"
+        if k not in self._ordinals:
+            self._ordinals[k] = len(self._ordinals) + 1
+        return f"sys:{self._ordinals[k]}"
+
+    def display_name(self, key: str) -> str:
+        if key in self.names:
+            return self.names[key]
+        if key == "you":
+            return "You"
+        if key == "others":
+            return "Others"
+        return f"Speaker {key.split(':')[1]}"
+
+    def rename(self, key: str, name: str) -> None:
+        name = name.strip()
+        if name:
+            self.names[key] = name
+        else:
+            self.names.pop(key, None)
+        self._save_meta()
+
+    def speaker_summary(self) -> list[dict]:
+        words: dict[str, int] = {}
+        for s in self.segments:
+            words[s.speaker] = words.get(s.speaker, 0) + len(s.text.split())
+        total = sum(words.values()) or 1
+
+        def order(k: str) -> tuple[int, int]:
+            return (0, 0) if k == "you" else (1, int(k.split(":")[1])) if k.startswith("sys:") else (2, 0)
+
+        return [{"key": k, "name": self.display_name(k), "words": words[k], "share": words[k] / total}
+                for k in sorted(words, key=order)]
+
+    # ---- adding ---------------------------------------------------------
+    def is_echo(self, seg: Segment, window: float = 4.0, coverage: float = 0.7) -> bool:
+        """A mic segment whose words are (mostly) what the system channel said around the same time.
+
+        Word coverage instead of whole-string similarity: the two channels split sentences at
+        different points, so the same speech rarely yields identical segment texts.
+        """
+        if seg.channel != MIC:
+            return False
+        mine = _norm(seg.text).split()
+        if len(mine) < 3:
+            return False
+        pool: dict[str, int] = {}
+        for o in self.segments:
+            if o.channel == SYS and o.end >= seg.start - window and o.start <= seg.end + window:
+                for w in _norm(o.text).split():
+                    pool[w] = pool.get(w, 0) + 1
+        hit = 0
+        for w in mine:
+            if pool.get(w, 0) > 0:
+                pool[w] -= 1
+                hit += 1
+        return hit / len(mine) >= coverage
+
+    def add_final(self, channel: str, text: str, words: list[dict]) -> list[Segment]:
+        added: list[Segment] = []
+        for raw, chunk, start, end in split_by_speaker(text, words):
+            if not chunk:
+                continue
+            seg = Segment(self._next_id, channel, self.speaker_key(channel, raw), chunk, start, end, to_romaji(chunk))
+            if self.is_echo(seg):
+                continue
+            self._next_id += 1
+            self.segments.append(seg)
+            self.segments.sort(key=lambda s: (s.start, s.id))
+            added.append(seg)
+            self._append(seg)
+        return added
+
+    # ---- persistence ----------------------------------------------------
+    def _append(self, seg: Segment) -> None:
+        if self.persist_path:
+            self.persist_path.parent.mkdir(parents=True, exist_ok=True)
+            with self.persist_path.open("a") as f:
+                f.write(json.dumps(seg.to_dict()) + "\n")
+
+    def _save_meta(self) -> None:
+        if self.persist_path:
+            meta = self.persist_path.with_name("meta.json")
+            meta.parent.mkdir(parents=True, exist_ok=True)
+            meta.write_text(json.dumps({"title": self.title, "names": self.names}, indent=2))
+
+    def set_title(self, title: str) -> None:
+        self.title = title.strip() or "Untitled meeting"
+        self._save_meta()
+
+    def snapshot(self) -> dict:
+        return {
+            "session_id": self.session_id, "title": self.title,
+            "segments": [s.to_dict() for s in self.segments],
+            "names": {s["key"]: s["name"] for s in self.speaker_summary()},
+            "speakers": self.speaker_summary(),
+        }
+
+    # ---- exports --------------------------------------------------------
+    def _turns(self, gap: float = PAUSE_GAP) -> list[dict]:
+        turns: list[dict] = []
+        for s in self.segments:
+            if turns and turns[-1]["speaker"] == s.speaker and s.start - turns[-1]["end"] <= gap:
+                turns[-1]["text"] = join_text(turns[-1]["text"], s.text)
+                turns[-1]["romaji"] = (turns[-1]["romaji"] + " " + s.romaji).strip()
+                turns[-1]["end"] = s.end
+            else:
+                turns.append({"speaker": s.speaker, "text": s.text, "romaji": s.romaji, "start": s.start, "end": s.end})
+        return turns
+
+    def export(self, fmt: str) -> tuple[str, str]:
+        """Return (content, mime)."""
+        if fmt == "json":
+            return json.dumps(self.snapshot(), indent=2), "application/json"
+        turns = self._turns()
+        if fmt == "md":
+            lines = [f"# {self.title}", ""]
+            for t in turns:
+                lines += [f"**{self.display_name(t['speaker'])}** · {_clock(t['start'])}", "", t["text"], ""]
+                if t["romaji"]:
+                    lines += [f"*{t['romaji']}*", ""]
+            return "\n".join(lines), "text/markdown"
+        if fmt == "srt":
+            out = []
+            for i, t in enumerate(turns, 1):
+                out += [str(i), f"{_srt(t['start'])} --> {_srt(max(t['end'], t['start'] + 0.5))}",
+                        f"{self.display_name(t['speaker'])}: {t['text']}" + (f"\n{t['romaji']}" if t["romaji"] else ""), ""]
+            return "\n".join(out), "application/x-subrip"
+        if fmt == "txt":
+            return "\n".join(f"[{_clock(t['start'])}] {self.display_name(t['speaker'])}: {t['text']}"
+                             + (f"\n    {t['romaji']}" if t["romaji"] else "") for t in turns) + "\n", "text/plain"
+        raise ValueError(f"unknown format {fmt!r}")
+
+
+def _clock(sec: float) -> str:
+    sec = int(sec)
+    h, m, s = sec // 3600, sec % 3600 // 60, sec % 60
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
+
+
+def _srt(sec: float) -> str:
+    ms = int(round(sec * 1000))
+    h, ms = divmod(ms, 3600_000)
+    m, ms = divmod(ms, 60_000)
+    s, ms = divmod(ms, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"

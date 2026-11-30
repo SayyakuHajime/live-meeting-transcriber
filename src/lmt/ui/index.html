@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Captions</title>
+<meta name="color-scheme" content="dark light">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="win" id="app">
+
+  <header class="bar">
+    <span class="status" id="chip-engine" role="status" data-state="offline"><span class="dot"></span><span class="chip-text">Connecting</span></span>
+    <input id="title" class="title" value="Untitled meeting" spellcheck="false" aria-label="Meeting title" maxlength="80">
+    <span class="lag mono" id="chip-lag" hidden title="How far text trails the audio"><span class="chip-text">0 ms</span></span>
+    <div class="search" id="search">
+      <input id="q" type="search" placeholder="Find" aria-label="Search transcript" autocomplete="off">
+      <span class="search-count mono" id="q-count" hidden></span>
+      <button class="icon-btn" id="btn-search" aria-label="Search transcript (/)" title="Search ( / )"><i data-icon="search"></i></button>
+    </div>
+    <div class="menu-wrap">
+      <button class="icon-btn" id="btn-export" aria-haspopup="menu" aria-expanded="false" aria-label="Export transcript" title="Export"><i data-icon="download"></i></button>
+      <div class="menu" id="menu-export" role="menu" hidden>
+        <a role="menuitem" href="/api/export?fmt=md" download>Markdown <span>.md</span></a>
+        <a role="menuitem" href="/api/export?fmt=txt" download>Plain text <span>.txt</span></a>
+        <a role="menuitem" href="/api/export?fmt=srt" download>Subtitles <span>.srt</span></a>
+        <a role="menuitem" href="/api/export?fmt=json" download>Data <span>.json</span></a>
+      </div>
+    </div>
+    <button class="icon-btn" id="btn-pip" aria-label="Float on top of other windows" title="Float on top" hidden><i data-icon="pip"></i></button>
+    <button class="icon-btn" id="btn-panel" aria-label="Settings" title="Settings" aria-expanded="false"><i data-icon="sliders"></i></button>
+  </header>
+
+  <main class="body" id="scroller" aria-label="Transcript">
+    <div class="transcript" id="transcript" role="log" aria-live="polite" aria-relevant="additions" aria-label="Transcript"></div>
+    <div class="transcript" id="live" aria-hidden="true"></div>
+
+    <div class="empty" id="empty">
+      <h1 id="empty-title">No captions yet</h1>
+      <p id="empty-sub">Press Start, then join your call. Your mic shows as <b>You</b>; everything your speakers play is split into Speaker 1, 2, 3…</p>
+      <p class="empty-note" id="empty-note"></p>
+    </div>
+  </main>
+
+  <button class="jump" id="jump" hidden><i data-icon="chevrons-down"></i>Back to live</button>
+
+  <footer class="dock" id="dock" role="toolbar" aria-label="Recording controls">
+    <button class="rec" id="btn-rec" aria-label="Start captions"><span class="rec-icon"></span><span class="rec-label">Start</span><kbd>Space</kbd></button>
+    <span class="timer mono" id="timer">00:00</span>
+    <div class="levels" aria-hidden="true">
+      <span class="lv" title="Microphone"><i data-icon="mic"></i><span class="lv-bar"><span id="lv-mic"></span></span></span>
+      <span class="lv" title="Meeting audio"><i data-icon="volume"></i><span class="lv-bar"><span id="lv-sys"></span></span></span>
+    </div>
+    <button class="icon-btn" id="btn-follow" aria-pressed="true" aria-label="Follow live (F)" title="Follow live ( F )"><i data-icon="chevrons-down"></i></button>
+    <button class="icon-btn" id="btn-theme" aria-label="Toggle theme (T)" title="Theme ( T )"><i data-icon="sun"></i></button>
+  </footer>
+
+  <aside class="sheet" id="panel" aria-label="Settings" hidden>
+    <div class="sheet-head"><h2>Settings</h2><button class="icon-btn" id="btn-panel-close" aria-label="Close settings"><i data-icon="x"></i></button></div>
+    <div class="sheet-body">
+
+      <section>
+        <h3>Speakers</h3>
+        <ul class="speakers" id="speakers"></ul>
+        <p class="hint" id="speakers-empty">Speakers show up here once they talk. Click a name to rename it.</p>
+      </section>
+
+      <section>
+        <h3>Audio</h3>
+        <label class="field"><span class="field-label">Microphone <em>labelled You</em></span>
+          <div class="select"><select id="sel-mic"></select><i data-icon="chevron-down"></i></div>
+          <span class="meter-h"><span id="meter-mic"></span></span></label>
+        <label class="field"><span class="field-label">Meeting audio <em>split by speaker</em></span>
+          <div class="select"><select id="sel-sys"></select><i data-icon="chevron-down"></i></div>
+          <span class="meter-h"><span id="meter-sys"></span></span></label>
+        <p class="hint" id="audio-hint">Meeting audio is whatever your speakers play. Wear headphones, or the mic hears the meeting twice.</p>
+      </section>
+
+      <section>
+        <h3>Model</h3>
+        <label class="field"><span class="field-label">Speech model</span>
+          <div class="select"><select id="sel-model"></select><i data-icon="chevron-down"></i></div></label>
+        <label class="field" id="field-lang"><span class="field-label">Language</span>
+          <div class="select"><select id="sel-lang"></select><i data-icon="chevron-down"></i></div></label>
+        <div class="gpu" id="gpu" hidden>
+          <div class="gpu-row"><span id="gpu-name">GPU</span><span class="mono" id="gpu-val"></span></div>
+          <div class="bar-track"><span id="gpu-bar"></span></div>
+        </div>
+        <p class="hint">Indonesian is not supported by these models.</p>
+      </section>
+    </div>
+  </aside>
+
+  <div class="toasts" id="toasts" aria-live="assertive"></div>
+</div>
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>

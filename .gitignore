@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Rust
+overlay/target/
+
+# Build output
+dist/
+*.AppImage
+
+# Local data: test clips, benchmark output, recorded sessions
+data/
+out/
+sessions/

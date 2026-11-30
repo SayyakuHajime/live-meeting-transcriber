@@ -1,0 +1,151 @@
+"""Recording pipeline: sources -> ASR streams -> transcript -> broadcast."""
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import audio
+from .asr import AsrStream
+from .engine import Engine
+from .transcript import MIC, SYS, Transcript
+
+Broadcast = Callable[[dict], Awaitable[None]]
+
+
+@dataclass
+class Demo:
+    path: str
+    speed: float = 1.0
+    start: float = 0.0
+    seconds: float | None = None
+
+
+class Pipeline:
+    def __init__(self, engine: Engine, data_dir: Path, broadcast: Broadcast, demo: Demo | None = None):
+        self.engine, self.data_dir, self.broadcast, self.demo = engine, data_dir, broadcast, demo
+        self.transcript: Transcript | None = None
+        self.recording = False
+        self.started_at = 0.0
+        self.levels = {MIC: 0.0, SYS: 0.0}
+        self._streams: dict[str, AsrStream] = {}
+        self._tasks: list[asyncio.Task] = []
+        self._pending: set[asyncio.Task] = set()   # mic finals held back for the echo check
+        self._flush = asyncio.Event()
+
+    # ---- lifecycle ------------------------------------------------------
+    async def start(self, *, mic: str | None, sys_src: str | None, language: str, title: str = "") -> None:
+        if self.recording:
+            return
+        if self.engine.status != "ready":
+            raise RuntimeError("Engine is not ready yet")
+        sid = time.strftime("%Y-%m-%d_%H%M%S")
+        t = Transcript(sid, persist_path=self.data_dir / "sessions" / sid / "transcript.jsonl")
+        if title.strip():
+            t.set_title(title)
+        self.transcript = t
+        self.levels = {MIC: 0.0, SYS: 0.0}
+        sources: dict[str, AsyncIterator] = {}
+        if self.demo:                      # demo: the file plays as the "other side"; mic stays silent
+            sources[SYS] = audio.file_feed(self.demo.path, self.demo.speed, self.demo.start, self.demo.seconds)
+        else:
+            if mic:
+                sources[MIC] = audio.capture(mic)
+            if sys_src:
+                sources[SYS] = audio.capture(sys_src)
+        if not sources:
+            raise RuntimeError("Pick at least one audio source")
+        self._flush = asyncio.Event()
+        self.recording, self.started_at = True, time.monotonic()
+        for ch, src in sources.items():
+            stream = AsrStream(self.engine.ws_url, language=language, diarize=(ch == SYS),
+                               on_partial=self._partial(ch), on_final=self._final(ch))
+            stream.start()
+            self._streams[ch] = stream
+            self._tasks.append(asyncio.create_task(self._pump(ch, src, stream)))
+        self._tasks.append(asyncio.create_task(self._ticker()))
+        await self.broadcast({"type": "recording", "recording": True, "session": t.snapshot()})
+
+    async def stop(self) -> None:
+        if not self.recording:
+            return
+        self.recording = False
+        self._flush.set()                         # release held mic finals now (echo check still runs)
+        try:
+            if self._pending:
+                await asyncio.wait_for(asyncio.gather(*self._pending, return_exceptions=True), 5)
+            for t in self._tasks:
+                t.cancel()
+            await asyncio.wait_for(asyncio.gather(*self._tasks, return_exceptions=True), 5)
+            await asyncio.wait_for(
+                asyncio.gather(*(s.close() for s in self._streams.values()), return_exceptions=True), 30)
+        except asyncio.TimeoutError:
+            pass  # never leave the UI stuck in "recording"
+        finally:
+            self._streams.clear()
+            self._tasks.clear()
+            self.levels = {MIC: 0.0, SYS: 0.0}
+            snap = self.transcript.snapshot() if self.transcript else None
+            await self.broadcast({"type": "recording", "recording": False, "session": snap})
+
+    # ---- internals ------------------------------------------------------
+    async def _pump(self, ch: str, src, stream: AsrStream) -> None:
+        try:
+            async for chunk in src:
+                stream.feed(chunk)
+                self.levels[ch] = audio.rms_level(chunk)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # capture died (device unplugged, parec missing)
+            await self.broadcast({"type": "error", "message": f"{ch} capture stopped: {e}"})
+        finally:
+            self.levels[ch] = 0.0
+        if self.demo and self.recording:    # file ended on its own: wrap up like a Stop press
+            asyncio.create_task(self.stop())
+
+    def _partial(self, ch: str):
+        async def cb(text: str) -> None:
+            await self.broadcast({"type": "partial", "channel": ch, "text": text})
+        return cb
+
+    # Mic finals wait this long so the system channel's matching text can arrive first;
+    # otherwise speaker bleed is committed as "You" before the echo check can see it.
+    echo_delay = 2.5
+
+    def _final(self, ch: str):
+        async def commit(text: str, words: list[dict]) -> None:
+            if not self.transcript:
+                return
+            added = self.transcript.add_final(ch, text, words)
+            if added:
+                await self.broadcast({"type": "final", "segments": [s.to_dict() for s in added],
+                                      "speakers": self.transcript.speaker_summary()})
+
+        async def cb(text: str, words: list[dict]) -> None:
+            if ch == MIC and SYS in self._streams and self.echo_delay > 0:
+                task = asyncio.create_task(self._later(self.echo_delay, commit(text, words)))
+                self._pending.add(task)
+                task.add_done_callback(self._pending.discard)
+            else:
+                await commit(text, words)
+        return cb
+
+    async def _later(self, delay: float, coro) -> None:
+        try:
+            await asyncio.wait_for(self._flush.wait(), delay)   # Stop sets _flush: commit right away
+        except asyncio.TimeoutError:
+            pass
+        await coro
+
+    async def _ticker(self) -> None:
+        while True:
+            lag = max((s.lag for s in self._streams.values()), default=0.0)
+            await self.broadcast({"type": "levels", "mic": round(self.levels[MIC], 3),
+                                  "sys": round(self.levels[SYS], 3), "lag": round(lag, 2),
+                                  "elapsed": round(time.monotonic() - self.started_at, 1)})
+            for ch, s in self._streams.items():
+                if s.error:
+                    await self.broadcast({"type": "warn", "message": f"{ch}: {s.error}"})
+            await asyncio.sleep(0.1)
