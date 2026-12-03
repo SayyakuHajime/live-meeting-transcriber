@@ -139,7 +139,7 @@ function renderPanel() {
   $("#sel-model").innerHTML = models.map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join("");
   $("#sel-model").value = e.model; $("#sel-model").disabled = S.recording || e.status === "starting";
   const langs = e.models?.[e.model]?.languages || ["en-US"];
-  const LN = { "en-US": "English", "ja-JP": "日本語 (Japanese)", auto: "Auto-detect" };
+  const LN = { "en-US": "English", "ja-JP": "日本語 (Japanese)", auto: "Auto-detect", mix: "Indonesia + 日本語 (mixed)" };
   $("#sel-lang").innerHTML = langs.map((l) => `<option value="${l}">${LN[l] || l}</option>`).join("");
   $("#sel-lang").value = langs.includes(e.language) ? e.language : langs[0];
   $("#sel-lang").disabled = S.recording || langs.length < 2;

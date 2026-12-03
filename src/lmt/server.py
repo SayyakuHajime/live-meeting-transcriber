@@ -11,6 +11,7 @@ from aiohttp import WSMsgType, web
 from . import audio
 from .engine import MODELS, Engine, gpu_memory
 from .pipeline import Demo, Pipeline
+from .refine import Refiner
 
 UI_DIR = Path(__file__).parent / "ui"
 
@@ -20,6 +21,7 @@ class App:
         self.engine, self.demo, self.language = engine, demo, language
         self.clients: set[web.WebSocketResponse] = set()
         self.pipeline = Pipeline(engine, data_dir, self.broadcast, demo)
+        self.pipeline.refiner = Refiner()
         self.devices = audio.list_sources()
 
     async def broadcast(self, msg: dict) -> None:
@@ -152,11 +154,15 @@ def build_app(engine: Engine, data_dir: Path, demo: Demo | None = None, language
     async def on_startup(a: web.Application) -> None:
         a["status_task"] = asyncio.create_task(app_state.status_loop())
         a["engine_task"] = asyncio.create_task(engine.start())
+        if app_state.language == "mix" and app_state.pipeline.refiner:      # load Whisper while the engine loads
+            a["refiner_task"] = asyncio.create_task(app_state.pipeline.refiner.ensure())
 
     async def on_cleanup(a: web.Application) -> None:
         a["status_task"].cancel()
         await app_state.pipeline.stop()
         await engine.stop()
+        if app_state.pipeline.refiner:
+            await app_state.pipeline.refiner.stop()
 
     app.add_routes([web.get("/", index), web.get("/ws", app_state.ws),
                     web.get("/api/export", app_state.export),

@@ -66,7 +66,7 @@ def main() -> None:
     p.add_argument("--engine-url", help="use an already running nemo-speech server instead of spawning one")
     p.add_argument("--model", choices=["en", "multi"], default="en",
                    help="en = Nemotron EN (best English), multi = Nemotron 3.5 (adds Japanese + more)")
-    p.add_argument("--lang", default=None, help="en-US, ja-JP or auto (default: en-US; with --model multi try ja-JP)")
+    p.add_argument("--lang", default=None, help="en-US, ja-JP, auto or mix = Indonesian + Japanese + English via Whisper (default: en-US)")
     p.add_argument("--demo", metavar="FILE", help="feed this audio/video file as the 'others' channel instead of capturing")
     p.add_argument("--demo-speed", type=float, default=1.0)
     p.add_argument("--demo-start", type=float, default=0.0)

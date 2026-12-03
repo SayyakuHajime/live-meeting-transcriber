@@ -688,6 +688,12 @@ dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
 ]
+mixed = [
+    { name = "faster-whisper" },
+    { name = "numpy" },
+    { name = "nvidia-cublas-cu12" },
+    { name = "nvidia-cudnn-cu12" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -709,6 +715,12 @@ bench = [
 dev = [
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-asyncio", specifier = ">=0.24" },
+]
+mixed = [
+    { name = "faster-whisper", specifier = ">=1.2.1" },
+    { name = "numpy", specifier = ">=2.5.5" },
+    { name = "nvidia-cublas-cu12", specifier = ">=12.9.3.13" },
+    { name = "nvidia-cudnn-cu12", specifier = ">=9.28.1.4" },
 ]
 
 [[package]]

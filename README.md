@@ -55,7 +55,8 @@ Start and stop without the mouse: bind this command to a global shortcut (KDE: S
 |---|---|---|
 | English | Nemotron EN (default) | Best accuracy of the streaming models tested |
 | Japanese (+30 others) | Nemotron 3.5 | In Settings choose *Multilingual*, then *Japanese*. Or start with `--model multi --lang ja-JP`. |
-| Indonesian | — | Not supported by these models |
+| Indonesian + Japanese + English, mixed | Whisper large-v3-turbo | Start with `--lang mix` (needs `uv sync --group mixed`, runs from source for now). Sentences are cut at pauses and each stretch is read in its own language: Indonesian white, Japanese red with furigana and romaji, English blue. **No Speaker 1, 2, 3 in this mode**: other voices are labelled *Others*. Captions arrive in chunks about 1.5 s apart, not word by word. |
+| Indonesian only | Whisper (`--lang mix`) | The Nemotron models do not support Indonesian |
 
 ## Measured on the development machine
 
@@ -72,18 +73,40 @@ CachyOS, KDE Plasma 6 (Wayland), RTX 3050 Laptop 4 GB. Single machine; your numb
 
 ## Known limitations
 
-- Tested on one machine. **It has not been run in a real Zoom/Teams/Meet call**; the mic channel was tested with a virtual microphone.
+- Tested on one machine. It has been used in one real Zoom class (Indonesian + Japanese) but **its accuracy in real calls has not been measured**; the mic channel was tested with a virtual microphone.
+- Mixed mode (`--lang mix`): a phrase of Japanese said inside an Indonesian sentence with no pause around it can still come out as romaji; the Whisper worker and CUDA 12 libraries are not in the AppImage yet; furigana and language colours are in the floating window only, not in the Settings page.
 - Wayland layer-shell only for the floating window. There is no X11 or GNOME build of it (the web page works everywhere).
 - Speaker separation tops out at 8 speakers and lags a little at turn changes.
 - With speakers (not headphones) the mic re-hears the meeting. Duplicates are filtered by word overlap, which delays "You" lines by about 2.5 s.
 - The CPU fallback and the first-run download path are covered by unit tests and an installer dry run, not by a full clean-machine run.
 - Quit needs two clicks within 3 s, by design.
 
+## Roadmap
+
+Ideas, not promises. The order is roughly what would come first.
+
+**Near term**
+- Ship mixed mode in the AppImage (bundle or download Whisper and its CUDA libraries on first use).
+- Skip loading the Nemotron engine in mixed mode (about 1.3 GB VRAM it does not use).
+- Speaker labels in mixed mode (speaker embeddings on the VAD segments).
+- Measure Indonesian/Japanese accuracy on a recorded meeting, and tune the language switching with it.
+- Furigana and language colours in the Settings page and the exports.
+
+**Windows**
+- Audio capture: WASAPI loopback (speakers) and the default microphone, replacing `parec`.
+- Floating window: the Linux window uses Wayland layer-shell, which Windows does not have. It needs a separate always-on-top transparent window (iced on winit can do this).
+- Engine: check which NeMo-Speech.cpp and Whisper builds run on Windows (CUDA or CPU) and package them with an installer.
+
+**Android**
+- First step, small: a captions viewer that connects to the desktop backend over the local network. The backend already streams captions over a WebSocket, so this needs no new speech code.
+- Later: on-device recognition with a small model. Android only lets an app record other apps' audio through *AudioPlaybackCapture*, and apps (including some calling apps) can opt out, so meeting audio may not be capturable; the microphone is the fallback. This needs a real test with Zoom before promising anything.
+
 ## Develop
 
 ```bash
 uv sync --group dev
-uv run pytest                          # 26 tests
+uv sync --group mixed                 # optional: Whisper for --lang mix
+uv run pytest                          # 31 tests
 uv run lmt --demo some.wav             # replay a file as the meeting (web page at http://127.0.0.1:8700)
 
 cd overlay && cargo build --release    # the native window

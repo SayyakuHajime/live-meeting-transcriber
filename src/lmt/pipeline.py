@@ -10,7 +10,11 @@ from pathlib import Path
 from . import audio
 from .asr import AsrStream
 from .engine import Engine
+from .refine import Refiner
 from .transcript import MIC, SYS, Transcript
+from .whisper_asr import WhisperStream
+
+MIX = "mix"     # UI language value: Indonesian + Japanese + English, all through Whisper
 
 Broadcast = Callable[[dict], Awaitable[None]]
 
@@ -24,6 +28,8 @@ class Demo:
 
 
 class Pipeline:
+    refiner: Refiner | None = None        # set by the app; used when language == MIX
+
     def __init__(self, engine: Engine, data_dir: Path, broadcast: Broadcast, demo: Demo | None = None):
         self.engine, self.data_dir, self.broadcast, self.demo = engine, data_dir, broadcast, demo
         self.transcript: Transcript | None = None
@@ -39,7 +45,7 @@ class Pipeline:
     async def start(self, *, mic: str | None, sys_src: str | None, language: str, title: str = "") -> None:
         if self.recording:
             return
-        if self.engine.status != "ready":
+        if language != MIX and self.engine.status != "ready":
             raise RuntimeError("Engine is not ready yet")
         sid = time.strftime("%Y-%m-%d_%H%M%S")
         t = Transcript(sid, persist_path=self.data_dir / "sessions" / sid / "transcript.jsonl")
@@ -58,10 +64,18 @@ class Pipeline:
         if not sources:
             raise RuntimeError("Pick at least one audio source")
         self._flush = asyncio.Event()
+        mix = language == MIX               # Whisper replaces the Nemotron engine for this session
+        if mix and not (self.refiner and await self.refiner.ensure()):
+            raise RuntimeError("Indonesian + Japanese needs Whisper: "
+                               + ((self.refiner.error if self.refiner else "") or "not available"))
         self.recording, self.started_at = True, time.monotonic()
         for ch, src in sources.items():
-            stream = AsrStream(self.engine.ws_url, language=language, diarize=(ch == SYS),
-                               on_partial=self._partial(ch), on_final=self._final(ch))
+            if mix:
+                assert self.refiner
+                stream = WhisperStream(self.refiner, on_partial=self._partial(ch), on_final=self._final(ch))
+            else:
+                stream = AsrStream(self.engine.ws_url, language=language, diarize=(ch == SYS),
+                                   on_partial=self._partial(ch), on_final=self._final(ch))
             stream.start()
             self._streams[ch] = stream
             self._tasks.append(asyncio.create_task(self._pump(ch, src, stream)))

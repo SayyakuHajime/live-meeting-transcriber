@@ -14,7 +14,7 @@ import aiohttp
 MODELS = {
     "en": {"id": "nemotron-en", "label": "English · best accuracy", "languages": ["en-US"]},
     "multi": {"id": "nemotron-3.5", "label": "Multilingual · EN, JA +30",
-              "languages": ["en-US", "ja-JP", "auto"]},
+              "languages": ["en-US", "ja-JP", "auto", "mix"]},
 }
 
 

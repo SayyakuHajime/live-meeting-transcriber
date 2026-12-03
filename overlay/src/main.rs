@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use iced::futures::{SinkExt, StreamExt};
-use iced::widget::{button, column, container, mouse_area, row, scrollable, text, Space};
+use iced::widget::span;
+use iced::widget::text::Span;
+use iced::widget::{button, column, container, mouse_area, rich_text, row, scrollable, text, Space};
 use iced::{mouse, Border, Color, Element, Length, Padding, Point, Subscription, Task, Theme};
 use iced_layershell::application;
 use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
@@ -134,10 +136,20 @@ enum Message {
     QuitExpired,
 }
 
+/// One finished line inside a turn: its text, language and furigana pieces ([surface, reading]).
+#[derive(Clone)]
+struct Run {
+    text: String,
+    lang: String,
+    ruby: Vec<(String, String)>,
+}
+
 #[derive(Clone)]
 struct Turn {
     speaker: String,
     text: String,
+    /// (text, language) pieces, so each language gets its own colour.
+    runs: Vec<Run>,
     romaji: String,
     end: f64,
 }
@@ -173,11 +185,14 @@ impl App {
     }
 
     /// Append a finished line. Same speaker AND a short pause -> same paragraph; a longer silence starts a new one.
-    fn push(&mut self, speaker: &str, text: &str, romaji: &str, start: f64, end: f64) {
+    fn push(&mut self, speaker: &str, text: &str, lang: &str, ruby: Vec<(String, String)>, romaji: &str, start: f64, end: f64) {
         let gap = args().pause;
         match self.turns.last_mut() {
             Some(t) if t.speaker == speaker && start - t.end <= gap => {
+                let tight = t.text.chars().last().is_some_and(is_cjk) || text.chars().next().is_some_and(is_cjk);
                 join_text(&mut t.text, text);
+                let sep = if tight { "" } else { " " };
+                t.runs.push(Run { text: format!("{sep}{text}"), lang: lang.to_string(), ruby });
                 if !romaji.is_empty() {
                     if !t.romaji.is_empty() {
                         t.romaji.push(' ');
@@ -186,7 +201,7 @@ impl App {
                 }
                 t.end = end;
             }
-            _ => self.turns.push(Turn { speaker: speaker.to_string(), text: text.to_string(), romaji: romaji.to_string(), end }),
+            _ => self.turns.push(Turn { speaker: speaker.to_string(), text: text.to_string(), runs: vec![Run { text: text.to_string(), lang: lang.to_string(), ruby }], romaji: romaji.to_string(), end }),
         }
         if self.turns.len() > 200 {
             self.turns.remove(0);
@@ -217,7 +232,7 @@ impl App {
         }
         for s in sess["segments"].as_array().into_iter().flatten() {
             if let (Some(sp), Some(tx)) = (s["speaker"].as_str(), s["text"].as_str()) {
-                self.push(sp, tx, s["romaji"].as_str().unwrap_or(""), s["start"].as_f64().unwrap_or(0.0), s["end"].as_f64().unwrap_or(0.0));
+                self.push(sp, tx, s["lang"].as_str().unwrap_or(""), ruby_of(s), s["romaji"].as_str().unwrap_or(""), s["start"].as_f64().unwrap_or(0.0), s["end"].as_f64().unwrap_or(0.0));
             }
         }
     }
@@ -246,7 +261,7 @@ impl App {
                 self.names_from(&m["speakers"]);
                 for s in m["segments"].as_array().into_iter().flatten() {
                     if let (Some(sp), Some(tx)) = (s["speaker"].as_str(), s["text"].as_str()) {
-                        self.push(sp, tx, s["romaji"].as_str().unwrap_or(""), s["start"].as_f64().unwrap_or(0.0), s["end"].as_f64().unwrap_or(0.0));
+                        self.push(sp, tx, s["lang"].as_str().unwrap_or(""), ruby_of(s), s["romaji"].as_str().unwrap_or(""), s["start"].as_f64().unwrap_or(0.0), s["end"].as_f64().unwrap_or(0.0));
                     }
                 }
             }
@@ -275,6 +290,45 @@ impl App {
 }
 
 // ───────────── helpers ─────────────
+/// Text colour per spoken language: Indonesian white, Japanese red, English blue.
+fn lang_color(lang: &str) -> Color {
+    match lang {
+        "ja" => Color::from_rgb8(0xFF, 0x6B, 0x6B),
+        "en" => Color::from_rgb8(0x6C, 0xB6, 0xFF),
+        _ => INK,
+    }
+}
+
+fn ruby_of(seg: &Value) -> Vec<(String, String)> {
+    seg["ruby"].as_array().into_iter().flatten()
+        .filter_map(|p| Some((p[0].as_str()?.to_string(), p[1].as_str().unwrap_or("").to_string())))
+        .collect()
+}
+
+/// Turn body: coloured text, or (when it has kanji) furigana cells above each piece, wrapping like text.
+fn turn_body<'a>(t: &'a Turn, f: f32) -> Element<'a, Message> {
+    if t.runs.iter().all(|r| r.ruby.is_empty()) {
+        return rich_text(t.runs.iter().map(|r| span(r.text.clone()).color(lang_color(&r.lang))).collect::<Vec<Span<'_, ()>>>()).size(f).into();
+    }
+    let cell = |top: String, base: String, c: Color| -> Element<'a, Message> {
+        column![text(if top.is_empty() { " ".to_string() } else { top }).size(f * 0.5).color(Color { a: 0.85, ..c }), text(base).size(f).color(c)].align_x(iced::Alignment::Center).into()
+    };
+    let mut cells: Vec<Element<'a, Message>> = vec![];
+    for r in &t.runs {
+        let c = lang_color(&r.lang);
+        if r.ruby.is_empty() {
+            for w in r.text.split_inclusive(' ') {
+                cells.push(cell(String::new(), w.to_string(), c));
+            }
+        } else {
+            for (surf, rd) in &r.ruby {
+                cells.push(cell(rd.clone(), surf.clone(), c));
+            }
+        }
+    }
+    row(cells).wrap().vertical_spacing(2.0).into()
+}
+
 fn speaker_color(key: &str) -> Color {
     const SYS: [u32; 7] = [0x6fb4ee, 0xb6a0f2, 0xee93b8, 0xd9c473, 0x77cc9f, 0xf0a06e, 0x7fd0d6];
     let hex = match key {
@@ -561,7 +615,7 @@ fn view(app: &App) -> Element<'_, Message> {
         col = col.push(text(hint).size(f).color(MUTED));
     }
     for t in &app.turns {
-        let mut turn = column![text(app.name(&t.speaker)).size(f * 0.72).color(speaker_color(&t.speaker)), text(t.text.clone()).size(f).color(INK)].spacing(1);
+        let mut turn = column![text(app.name(&t.speaker)).size(f * 0.72).color(speaker_color(&t.speaker)), turn_body(t, f)].spacing(1);
         if app.saved.romaji && !t.romaji.is_empty() {
             turn = turn.push(text(t.romaji.clone()).size(f * 0.8).color(MUTED));
         }

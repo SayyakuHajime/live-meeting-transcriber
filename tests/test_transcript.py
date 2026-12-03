@@ -136,3 +136,15 @@ def test_japanese_phrases_join_without_spaces_but_english_keeps_them():
     t.add_final("sys", "これから", [W("これから", 1, 0, 1)])
     t.add_final("sys", "最近", [W("最近", 1, 1.5, 2.5)])
     assert "これから最近" in t.export("md")[0]
+
+
+def test_ruby_puts_furigana_on_kanji_only_and_keeps_okurigana_outside():
+    from lmt.romaji import ruby
+    r = dict((s, k) for s, k in ruby("もういちど聞きましょう。場所は"))
+    assert r["聞"] == "き" and r["き"] == "" and r["場所"] == "ばしょ" and r["もう"] == ""
+    assert ruby("terima kasih") == []
+
+
+def test_ruby_keeps_spaces_in_mixed_text():
+    from lmt.romaji import ruby
+    assert "".join(s for s, _ in ruby("2024年 12月 menuju timur")) == "2024年 12月 menuju timur"

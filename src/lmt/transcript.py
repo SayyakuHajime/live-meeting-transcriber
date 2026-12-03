@@ -7,7 +7,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from .romaji import to_romaji
+from .romaji import ruby, to_romaji
 
 _CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\u3000-\u303f\uff00-\uffef]")
 
@@ -31,6 +31,8 @@ class Segment:
     start: float          # seconds since session start
     end: float
     romaji: str = ""      # Hepburn reading, only for Japanese text
+    ruby: list = field(default_factory=list)   # [[surface, furigana], ...] when the text has kanji
+    lang: str = ""        # 'id' | 'ja' | 'en' when known (Whisper mode), else ''
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -144,7 +146,8 @@ class Transcript:
         for raw, chunk, start, end in split_by_speaker(text, words):
             if not chunk:
                 continue
-            seg = Segment(self._next_id, channel, self.speaker_key(channel, raw), chunk, start, end, to_romaji(chunk))
+            lang = next((w["lang"] for w in words if w.get("lang") and float(w["start"]) == start), "")
+            seg = Segment(self._next_id, channel, self.speaker_key(channel, raw), chunk, start, end, to_romaji(chunk), lang=lang, ruby=ruby(chunk))
             if self.is_echo(seg):
                 continue
             self._next_id += 1
