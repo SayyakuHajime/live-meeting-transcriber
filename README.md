@@ -92,14 +92,13 @@ Ideas, not promises. The order is roughly what would come first.
 - Measure Indonesian/Japanese accuracy on a recorded meeting, and tune the language switching with it.
 - Furigana and language colours in the Settings page and the exports.
 
-**Windows**
-- Audio capture: WASAPI loopback (speakers) and the default microphone, replacing `parec`.
-- Floating window: the Linux window uses Wayland layer-shell, which Windows does not have. It needs a separate always-on-top transparent window (iced on winit can do this).
-- Engine: check which NeMo-Speech.cpp and Whisper builds run on Windows (CUDA or CPU) and package them with an installer.
+**Windows, Android, iOS and the desktop redesign**
 
-**Android**
-- First step, small: a captions viewer that connects to the desktop backend over the local network. The backend already streams captions over a WebSocket, so this needs no new speech code.
-- Later: on-device recognition with a small model. Android only lets an app record other apps' audio through *AudioPlaybackCapture*, and apps (including some calling apps) can opt out, so meeting audio may not be capturable; the microphone is the fallback. This needs a real test with Zoom before promising anything.
+The full plan, with phases, dependencies, platform limits and open decisions, is in [docs/ROADMAP.md](docs/ROADMAP.md). In short:
+- A shared groundwork phase comes first: a written protocol, pairing and auth for phones, a throttled "ambient" stream for system surfaces, and shared design tokens.
+- Android and iOS start with a **captions viewer** that connects to the desktop backend, then add system surfaces (Android Live Updates, Pop-up View, widget and tile; iOS Dynamic Island, Live Activity, PiP captions, widgets and Control Center). On-device recognition comes last.
+- Each platform begins with a short spike on a real device, because Android apps can opt out of audio capture and iOS cannot capture another app's call audio at all.
+- Windows needs WASAPI loopback, a non-layer-shell window and a check that the speech engines run there.
 
 ## Develop
 
