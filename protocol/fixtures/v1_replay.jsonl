@@ -1,0 +1,84 @@
+{"type": "state", "protocol": 1, "engine": {"status": "ready", "error": "", "detail": "", "model": "multi", "language": "mix", "models": {"en": {"label": "English · best accuracy", "languages": ["en-US"]}, "multi": {"label": "Multilingual · EN, JA +30", "languages": ["en-US", "ja-JP", "auto", "mix"]}}}, "devices": {"mics": [{"name": "mic0", "description": "Test mic"}], "monitors": [{"name": "spk0.monitor", "description": "Test speakers"}], "default_mic": "mic0", "default_monitor": "spk0.monitor"}, "demo": true, "gpu": {"name": "NVIDIA GeForce RTX 3050 Laptop GPU", "used_mib": 1374, "total_mib": 4096}, "recording": false, "session": null}
+{"type": "state", "protocol": 1, "engine": {"status": "ready", "error": "", "detail": "", "model": "multi", "language": "mix", "models": {"en": {"label": "English · best accuracy", "languages": ["en-US"]}, "multi": {"label": "Multilingual · EN, JA +30", "languages": ["en-US", "ja-JP", "auto", "mix"]}}}, "devices": {"mics": [{"name": "mic0", "description": "Test mic"}], "monitors": [{"name": "spk0.monitor", "description": "Test speakers"}], "default_mic": "mic0", "default_monitor": "spk0.monitor"}, "demo": true, "gpu": {"name": "NVIDIA GeForce RTX 3050 Laptop GPU", "used_mib": 2599, "total_mib": 4096}, "recording": false, "session": null}
+{"type": "recording", "recording": true, "session": {"session_id": "2026-12-06_002443", "title": "Untitled meeting", "segments": [], "names": {}, "speakers": []}}
+{"type": "levels", "mic": 0.0, "sys": 0.0, "lag": 0.0, "elapsed": 0.0}
+{"type": "ambient", "protocol": 1, "seq": 1, "recording": true, "started_at": 1796491483.506, "lag": 0.0}
+{"type": "partial", "channel": "sys", "text": "Terima kasih."}
+{"type": "gpu", "gpu": {"name": "NVIDIA GeForce RTX 3050 Laptop GPU", "used_mib": 2713, "total_mib": 4096}}
+{"type": "ambient", "protocol": 1, "seq": 2, "recording": true, "started_at": 1796491483.506, "lag": 0.3}
+{"type": "partial", "channel": "sys", "text": "Terima kasih."}
+{"type": "levels", "mic": 0.0, "sys": 0.116, "lag": 0.42, "elapsed": 6.0}
+{"type": "partial", "channel": "sys", "text": ""}
+{"type": "future_feature", "payload": {"x": 1}}
+{"type": "final", "segments": [{"id": 0, "channel": "sys", "speaker": "others", "text": "Terima kasih.", "start": 0.06, "end": 6.052, "romaji": "", "ruby": [], "lang": "id"}], "speakers": [{"key": "others", "name": "Others", "words": 2, "share": 1.0}]}
+{"type": "ambient", "protocol": 1, "seq": 3, "recording": true, "started_at": 1796491483.506, "lag": 0.5, "last": {"speaker": "others", "name": "Others", "text": "Terima kasih.", "lang": "id"}, "extra_field_from_future": null}
+{"type": "gpu", "gpu": {"name": "NVIDIA GeForce RTX 3050 Laptop GPU", "used_mib": 2841, "total_mib": 4096}}
+{"type": "partial", "channel": "sys", "text": "kemudian evakuasi."}
+{"type": "partial", "channel": "sys", "text": "kemudian evakuasi truk sudah dilakukan, dibawa ke..."}
+{"type": "partial", "channel": "sys", "text": ""}
+{"type": "final", "segments": [{"id": 1, "channel": "sys", "speaker": "others", "text": "kemudian evakuasi truk sudah dilakukan, dibawa ke...", "start": 6.356, "end": 10.268}], "speakers": [{"key": "others", "name": "Others", "words": 9, "share": 1.0}]}
+{"type": "levels", "mic": 0.0, "sys": 0.493, "lag": 0.8, "elapsed": 12.1}
+{"type": "ambient", "protocol": 1, "seq": 4, "recording": true, "started_at": 1796491483.506, "lag": 0.8, "last": {"speaker": "others", "name": "Others", "text": "kemudian evakuasi truk sudah dilakukan, dibawa ke...", "lang": "id"}}
+{"type": "partial", "channel": "sys", "text": "pul di sub di terminal pulau gadung"}
+{"type": "partial", "channel": "sys", "text": ""}
+{"type": "final", "segments": [{"id": 2, "channel": "sys", "speaker": "others", "text": "pul di sub di terminal pulau gadung", "start": 10.744, "end": 13.216, "romaji": "", "ruby": [], "lang": "id"}], "speakers": [{"key": "others", "name": "Others", "words": 16, "share": 1.0}]}
+{"type": "ambient", "protocol": 1, "seq": 5, "recording": true, "started_at": 1796491483.506, "lag": 0.9, "last": {"speaker": "others", "name": "Others", "text": "pul di sub di terminal pulau gadung", "lang": "id"}}
+{"type": "partial", "channel": "sys", "text": "Kemudian untuk kondisi jalan saat ini..."}
+{"type": "levels", "mic": 0.0, "sys": 0.115, "lag": 0.9, "elapsed": 18.1}
+{"type": "partial", "channel": "sys", "text": "Kemudian untuk kondisi jalan saat ini sudah dinyatakan bisa dilewati."}
+{"type": "partial", "channel": "sys", "text": ""}
+{"type": "final", "segments": [{"id": 3, "channel": "sys", "speaker": "others", "text": "Kemudian untuk kondisi jalan saat ini sudah dinyatakan bisa dilewati dan lancar.", "start": 13.816, "end": 19.424, "romaji": "", "ruby": [], "lang": "id"}], "speakers": [{"key": "others", "name": "Others", "words": 28, "share": 1.0}]}
+{"type": "ambient", "protocol": 1, "seq": 6, "recording": true, "started_at": 1796491483.506, "lag": 1.0, "last": {"speaker": "others", "name": "Others", "text": "Kemudian untuk kondisi jalan saat ini sudah dinyatakan bisa dilewati dan lancar.", "lang": "id"}}
+{"type": "partial", "channel": "sys", "text": "Terima kasih."}
+{"type": "partial", "channel": "sys", "text": "Terima kasih."}
+{"type": "levels", "mic": 0.0, "sys": 0.463, "lag": 1.0, "elapsed": 24.1}
+{"type": "partial", "channel": "sys", "text": ""}
+{"type": "final", "segments": [{"id": 4, "channel": "sys", "speaker": "others", "text": "読まれているニュースを", "start": 19.979999999999997, "end": 23.235999999999997, "romaji": "yomarete iru nyuusu o", "ruby": [["読", "よ"], ["ま", ""], ["れ", ""], ["て", ""], ["いる", ""], ["ニュース", ""], ["を", ""]], "lang": "ja"}], "speakers": [{"key": "others", "name": "Others", "words": 29, "share": 1.0}]}
+{"type": "ambient", "protocol": 1, "seq": 7, "recording": true, "started_at": 1796491483.506, "lag": 1.1, "last": {"speaker": "others", "name": "Others", "text": "読まれているニュースを", "lang": "ja"}}
+{"type": "partial", "channel": "sys", "text": ""}
+{"type": "final", "segments": [{"id": 5, "channel": "sys", "speaker": "others", "text": "読みます", "start": 23.552, "end": 24.456, "romaji": "yomimasu", "ruby": [["読", "よ"], ["み", ""], ["ます", ""]], "lang": "ja"}], "speakers": [{"key": "others", "name": "Others", "words": 30, "share": 1.0}]}
+{"type": "ambient", "protocol": 1, "seq": 8, "recording": true, "started_at": 1796491483.506, "lag": 1.1, "last": {"speaker": "others", "name": "Others", "text": "読みます", "lang": "ja"}}
+{"type": "partial", "channel": "sys", "text": "電子処方"}
+{"type": "levels", "mic": 0.0, "sys": 0.523, "lag": 1.06, "elapsed": 30.2}
+{"type": "partial", "channel": "sys", "text": ""}
+{"type": "final", "segments": [{"id": 6, "channel": "sys", "speaker": "others", "text": "電子処方箋", "start": 27.587999999999997, "end": 29.419999999999998, "romaji": "denshi shohou sen", "ruby": [["電子", "でんし"], ["処方", "しょほう"], ["箋", "せん"]], "lang": "ja"}], "speakers": [{"key": "others", "name": "Others", "words": 31, "share": 1.0}]}
+{"type": "ambient", "protocol": 1, "seq": 9, "recording": true, "started_at": 1796491483.506, "lag": 1.1, "last": {"speaker": "others", "name": "Others", "text": "電子処方箋", "lang": "ja"}}
+{"type": "partial", "channel": "sys", "text": "トラブルで"}
+{"type": "partial", "channel": "sys", "text": ""}
+{"type": "final", "segments": [{"id": 7, "channel": "sys", "speaker": "others", "text": "トラブルで", "start": 29.863999999999997, "end": 31.215999999999998, "romaji": "toraburu de", "ruby": [], "lang": "ja"}], "speakers": [{"key": "others", "name": "Others", "words": 32, "share": 1.0}]}
+{"type": "ambient", "protocol": 1, "seq": 10, "recording": true, "started_at": 1796491483.506, "lag": 1.0, "last": {"speaker": "others", "name": "Others", "text": "トラブルで", "lang": "ja"}}
+{"type": "partial", "channel": "sys", "text": ""}
+{"type": "final", "segments": [{"id": 8, "channel": "sys", "speaker": "others", "text": "使えない", "start": 31.747999999999998, "end": 32.684, "romaji": "tsukaenai", "ruby": [["使", "つか"], ["え", ""], ["ない", ""]], "lang": "ja"}], "speakers": [{"key": "others", "name": "Others", "words": 33, "share": 1.0}]}
+{"type": "ambient", "protocol": 1, "seq": 11, "recording": true, "started_at": 1796491483.506, "lag": 1.0, "last": {"speaker": "others", "name": "Others", "text": "使えない", "lang": "ja"}}
+{"type": "partial", "channel": "sys", "text": "2024年"}
+{"type": "levels", "mic": 0.0, "sys": 0.409, "lag": 1.0, "elapsed": 36.2}
+{"type": "partial", "channel": "sys", "text": "2024年12月20日"}
+{"type": "partial", "channel": "sys", "text": "2024年12月20日19時30分"}
+{"type": "levels", "mic": 0.0, "sys": 0.48, "lag": 1.0, "elapsed": 42.2}
+{"type": "partial", "channel": "sys", "text": "2024年12月20日19時30分"}
+{"type": "partial", "channel": "sys", "text": ""}
+{"type": "final", "segments": [{"id": 9, "channel": "sys", "speaker": "others", "text": "2024年12月20日", "start": 33.903999999999996, "end": 38.0, "romaji": "2024 nen 12 gatsu 20ka", "ruby": [["2024", ""], ["年", "ねん"], ["12", ""], ["月", "がつ"], ["20", ""], ["日", "か"]], "lang": "ja"}], "speakers": [{"key": "others", "name": "Others", "words": 34, "share": 1.0}]}
+{"type": "final", "segments": [{"id": 10, "channel": "sys", "speaker": "others", "text": "19.30.", "start": 38.32, "end": 41.51199999999999, "romaji": "", "ruby": [], "lang": "id"}], "speakers": [{"key": "others", "name": "Others", "words": 35, "share": 1.0}]}
+{"type": "ambient", "protocol": 1, "seq": 12, "recording": true, "started_at": 1796491483.506, "lag": 1.2, "last": {"speaker": "others", "name": "Others", "text": "19.30.", "lang": "id"}}
+{"type": "partial", "channel": "sys", "text": "Diduga kurang hati-hati dan berkonstretrasi."}
+{"type": "partial", "channel": "sys", "text": ""}
+{"type": "final", "segments": [{"id": 11, "channel": "sys", "speaker": "others", "text": "Diduga kurang hati-hati dan berkonstretrasi sehingga menabrak pembatas jalan.", "start": 41.51199999999999, "end": 46.02799999999999, "romaji": "", "ruby": [], "lang": "id"}], "speakers": [{"key": "others", "name": "Others", "words": 44, "share": 1.0}]}
+{"type": "ambient", "protocol": 1, "seq": 13, "recording": true, "started_at": 1796491483.506, "lag": 1.1, "last": {"speaker": "others", "name": "Others", "text": "Diduga kurang hati-hati dan berkonstretrasi sehingga menabrak pembatas jalan.", "lang": "id"}}
+{"type": "levels", "mic": 0.0, "sys": 0.555, "lag": 1.13, "elapsed": 48.3}
+{"type": "partial", "channel": "sys", "text": "kemudian evakuasi truk."}
+{"type": "partial", "channel": "sys", "text": "kemudian evakuasi truk sudah dilakukan, dibawa ke..."}
+{"type": "partial", "channel": "sys", "text": ""}
+{"type": "final", "segments": [{"id": 12, "channel": "sys", "speaker": "others", "text": "kemudian evakuasi truk sudah dilakukan, dibawa ke...", "start": 46.343999999999994, "end": 50.25599999999999, "romaji": "", "ruby": [], "lang": "id"}], "speakers": [{"key": "others", "name": "Others", "words": 51, "share": 1.0}]}
+{"type": "ambient", "protocol": 1, "seq": 14, "recording": true, "started_at": 1796491483.506, "lag": 1.1, "last": {"speaker": "others", "name": "Others", "text": "kemudian evakuasi truk sudah dilakukan, dibawa ke...", "lang": "id"}}
+{"type": "partial", "channel": "sys", "text": "pul di subdi terminal pulau"}
+{"type": "partial", "channel": "sys", "text": ""}
+{"type": "final", "segments": [{"id": 13, "channel": "sys", "speaker": "others", "text": "pul di subdi terminal pulau gadung", "start": 50.751999999999995, "end": 53.22399999999999, "romaji": "", "ruby": [], "lang": "id"}], "speakers": [{"key": "others", "name": "Others", "words": 57, "share": 1.0}]}
+{"type": "levels", "mic": 0.0, "sys": 0.374, "lag": 1.04, "elapsed": 54.3}
+{"type": "ambient", "protocol": 1, "seq": 15, "recording": true, "started_at": 1796491483.506, "lag": 1.0, "last": {"speaker": "others", "name": "Others", "text": "pul di subdi terminal pulau gadung", "lang": "id"}}
+{"type": "partial", "channel": "sys", "text": "Kemudian untuk kondisi..."}
+{"type": "partial", "channel": "sys", "text": "Kemudian untuk kondisi jalan saat ini sudah dinyatakan."}
+{"type": "partial", "channel": "sys", "text": "Kemudian untuk kondisi jalan saat ini sudah dinyatakan bisa dilewati dan lancar."}
+{"type": "partial", "channel": "sys", "text": ""}
+{"type": "final", "segments": [{"id": 14, "channel": "sys", "speaker": "others", "text": "Kemudian untuk kondisi jalan saat ini sudah dinyatakan bisa dilewati dan lancar.", "start": 53.79599999999999, "end": 59.40399999999999, "romaji": "", "ruby": [], "lang": "id"}], "speakers": [{"key": "others", "name": "Others", "words": 69, "share": 1.0}]}
+{"type": "recording", "recording": false, "session": {"session_id": "2026-12-06_002443", "title": "Untitled meeting", "segments": [{"id": 0, "channel": "sys", "speaker": "others", "text": "Terima kasih.", "start": 0.06, "end": 6.052, "romaji": "", "ruby": [], "lang": "id"}, {"id": 1, "channel": "sys", "speaker": "others", "text": "kemudian evakuasi truk sudah dilakukan, dibawa ke...", "start": 6.356, "end": 10.268, "romaji": "", "ruby": [], "lang": "id"}, {"id": 2, "channel": "sys", "speaker": "others", "text": "pul di sub di terminal pulau gadung", "start": 10.744, "end": 13.216, "romaji": "", "ruby": [], "lang": "id"}, {"id": 3, "channel": "sys", "speaker": "others", "text": "Kemudian untuk kondisi jalan saat ini sudah dinyatakan bisa dilewati dan lancar.", "start": 13.816, "end": 19.424, "romaji": "", "ruby": [], "lang": "id"}, {"id": 4, "channel": "sys", "speaker": "others", "text": "読まれているニュースを", "start": 19.979999999999997, "end": 23.235999999999997, "romaji": "yomarete iru nyuusu o", "ruby": [["読", "よ"], ["ま", ""], ["れ", ""], ["て", ""], ["いる", ""], ["ニュース", ""], ["を", ""]], "lang": "ja"}, {"id": 5, "channel": "sys", "speaker": "others", "text": "読みます", "start": 23.552, "end": 24.456, "romaji": "yomimasu", "ruby": [["読", "よ"], ["み", ""], ["ます", ""]], "lang": "ja"}, {"id": 6, "channel": "sys", "speaker": "others", "text": "電子処方箋", "start": 27.587999999999997, "end": 29.419999999999998, "romaji": "denshi shohou sen", "ruby": [["電子", "でんし"], ["処方", "しょほう"], ["箋", "せん"]], "lang": "ja"}, {"id": 7, "channel": "sys", "speaker": "others", "text": "トラブルで", "start": 29.863999999999997, "end": 31.215999999999998, "romaji": "toraburu de", "ruby": [], "lang": "ja"}, {"id": 8, "channel": "sys", "speaker": "others", "text": "使えない", "start": 31.747999999999998, "end": 32.684, "romaji": "tsukaenai", "ruby": [["使", "つか"], ["え", ""], ["ない", ""]], "lang": "ja"}, {"id": 9, "channel": "sys", "speaker": "others", "text": "2024年12月20日", "start": 33.903999999999996, "end": 38.0, "romaji": "2024 nen 12 gatsu 20ka", "ruby": [["2024", ""], ["年", "ねん"], ["12", ""], ["月", "がつ"], ["20", ""], ["日", "か"]], "lang": "ja"}, {"id": 10, "channel": "sys", "speaker": "others", "text": "19.30.", "start": 38.32, "end": 41.51199999999999, "romaji": "", "ruby": [], "lang": "id"}, {"id": 11, "channel": "sys", "speaker": "others", "text": "Diduga kurang hati-hati dan berkonstretrasi sehingga menabrak pembatas jalan.", "start": 41.51199999999999, "end": 46.02799999999999, "romaji": "", "ruby": [], "lang": "id"}, {"id": 12, "channel": "sys", "speaker": "others", "text": "kemudian evakuasi truk sudah dilakukan, dibawa ke...", "start": 46.343999999999994, "end": 50.25599999999999, "romaji": "", "ruby": [], "lang": "id"}, {"id": 13, "channel": "sys", "speaker": "others", "text": "pul di subdi terminal pulau gadung", "start": 50.751999999999995, "end": 53.22399999999999, "romaji": "", "ruby": [], "lang": "id"}, {"id": 14, "channel": "sys", "speaker": "others", "text": "Kemudian untuk kondisi jalan saat ini sudah dinyatakan bisa dilewati dan lancar.", "start": 53.79599999999999, "end": 59.40399999999999, "romaji": "", "ruby": [], "lang": "id"}], "names": {"others": "Others"}, "speakers": [{"key": "others", "name": "Others", "words": 69, "share": 1.0}]}}
+{"type": "ambient", "protocol": 1, "seq": 16, "recording": false, "started_at": 1796491483.506, "lag": 0.0, "last": {"speaker": "others", "name": "Others", "text": "Kemudian untuk kondisi jalan saat ini sudah dinyatakan bisa dilewati dan lancar.", "lang": "id"}}

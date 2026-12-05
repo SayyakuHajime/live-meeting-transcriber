@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "lmt-protocol-v1",
+  "title": "Live Meeting Transcriber server-to-client messages, protocol 1",
+  "description": "Hand-written contract. Unknown fields are allowed everywhere and unknown message types must be ignored by clients (the server adds both without bumping the version). docs/protocol.md explains the meaning.",
+  "$defs": {
+    "segment": {
+      "type": "object",
+      "required": ["id", "channel", "speaker", "text", "start", "end"],
+      "properties": {
+        "id": {"type": "integer"},
+        "channel": {"enum": ["mic", "sys"]},
+        "speaker": {"type": "string"},
+        "text": {"type": "string"},
+        "start": {"type": "number"},
+        "end": {"type": "number"},
+        "romaji": {"type": "string"},
+        "lang": {"enum": ["", "id", "ja", "en"]},
+        "ruby": {"type": "array", "items": {"type": "array", "prefixItems": [{"type": "string"}, {"type": "string"}], "minItems": 2, "maxItems": 2}}
+      }
+    },
+    "speaker": {
+      "type": "object",
+      "required": ["key", "name"],
+      "properties": {"key": {"type": "string"}, "name": {"type": "string"}, "words": {"type": "integer"}, "share": {"type": "number"}}
+    },
+    "session": {
+      "type": ["object", "null"],
+      "required": ["session_id", "segments"],
+      "properties": {
+        "session_id": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}_\\d{6}$"},
+        "title": {"type": "string"},
+        "segments": {"type": "array", "items": {"$ref": "#/$defs/segment"}},
+        "names": {"type": "object", "additionalProperties": {"type": "string"}},
+        "speakers": {"type": "array", "items": {"$ref": "#/$defs/speaker"}}
+      }
+    }
+  },
+  "oneOf": [
+    {"properties": {"type": {"const": "state"}, "protocol": {"type": "integer"}, "engine": {"type": "object", "required": ["status", "language"]},
+                    "devices": {"type": "object"}, "recording": {"type": "boolean"}, "session": {"$ref": "#/$defs/session"}},
+     "required": ["type", "protocol", "engine", "recording"]},
+    {"properties": {"type": {"const": "recording"}, "recording": {"type": "boolean"}, "session": {"$ref": "#/$defs/session"}},
+     "required": ["type", "recording"]},
+    {"properties": {"type": {"const": "partial"}, "channel": {"enum": ["mic", "sys"]}, "text": {"type": "string"}},
+     "required": ["type", "channel", "text"]},
+    {"properties": {"type": {"const": "final"}, "segments": {"type": "array", "items": {"$ref": "#/$defs/segment"}},
+                    "speakers": {"type": "array", "items": {"$ref": "#/$defs/speaker"}}},
+     "required": ["type", "segments"]},
+    {"properties": {"type": {"const": "speakers"}, "speakers": {"type": "array", "items": {"$ref": "#/$defs/speaker"}}},
+     "required": ["type", "speakers"]},
+    {"properties": {"type": {"const": "title"}, "title": {"type": "string"}}, "required": ["type", "title"]},
+    {"properties": {"type": {"const": "levels"}, "mic": {"type": "number"}, "sys": {"type": "number"}, "lag": {"type": "number"}, "elapsed": {"type": "number"}},
+     "required": ["type", "mic", "sys", "lag", "elapsed"]},
+    {"properties": {"type": {"const": "ambient"}, "protocol": {"type": "integer"}, "seq": {"type": "integer"}, "recording": {"type": "boolean"},
+                    "started_at": {"type": ["number", "null"]}, "lag": {"type": "number"},
+                    "last": {"type": "object", "required": ["speaker", "text"], "properties": {"speaker": {"type": "string"}, "name": {"type": "string"}, "text": {"type": "string", "maxLength": 240}, "lang": {"type": "string"}}}},
+     "required": ["type", "protocol", "seq", "recording", "lag"]},
+    {"properties": {"type": {"const": "gpu"}, "gpu": {"type": ["object", "null"]}}, "required": ["type", "gpu"]},
+    {"properties": {"type": {"enum": ["warn", "error"]}, "message": {"type": "string"}}, "required": ["type", "message"]},
+    {"properties": {"type": {"not": {"enum": ["state", "recording", "partial", "final", "speakers", "title", "levels", "ambient", "gpu", "warn", "error"]}}}, "required": ["type"]}
+  ]
+}
