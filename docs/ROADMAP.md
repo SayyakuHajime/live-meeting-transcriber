@@ -92,14 +92,45 @@ Known limits: the window opens on the monitor that has the pointer or focus when
 | I3 | **On-device ASR:** whisper.cpp with Core ML encoder, or WhisperKit. Benchmark first, as for Android | I0 |
 | I4 | App Store: microphone and background-audio justification, review notes for PiP, privacy labels | I1–I3 |
 
-## 7. Decisions needed
+## 7. Decisions
 
-| # | Question | Options | My recommendation |
-|---|---|---|---|
-| D1 | Mobile stack | (a) Native Jetpack Compose + SwiftUI. (b) Flutter for the in-app screens and native code for the system surfaces | (a) for A2/I2: Live Updates, `HorizontalFloatingToolbar`, Liquid Glass, Live Activities, PiP and widgets have no Flutter equivalent, so (b) still needs native code for all of them. Choose (b) only if one codebase for the transcript screen matters more than spec fidelity |
-| D2 | Do phones need to work without a desktop? | Viewer only (A1/I1) first, on-device ASR later (A3/I3) | Viewer first. It is small and uses the engine that already works |
-| D3 | Language colours vs "no saturated blue" | Keep id white / ja rose / en sky but desaturated, or drop colours and show a small language tag | Keep desaturated colours; you asked for them earlier. Revisit after a real meeting |
-| D4 | Order | Desktop redesign → Android → iOS → Windows, or Windows earlier | Desktop → Android A0/A1 → iOS I0/I1 → Windows W3 spike. Spikes first: A0, I0 and W3 each decide whether later phases are possible |
+### D1 Android stack: decided, native Kotlin + Jetpack Compose
+
+Decided after a two-round discussion with Gemini 4 Neon (High); platform facts below were checked against developer.android.com (pages dated 2026-12-03/04) where marked.
+
+- **Why not Flutter, even though the owner knows it:** the value is in the system surfaces (Live Update, Glance widget, Quick Settings tile, Pop-up View, later Live Activity, WidgetKit, PiP), and none of them can be built in Flutter. The streaming socket and session state would have to live in Kotlin for those surfaces to work without Dart running, leaving Flutter to draw two screens. Flutter also cannot use SwiftUI Liquid Glass on iOS. The modular component habit carries over to Compose and SwiftUI.
+- **Rejected:** Compose Multiplatform (renders with Skia, so no real Liquid Glass; no iOS build on Linux), KMP `iosMain` (cannot be compiled here), React Native, Tauri/Slint/MAUI, Rust core via UniFFI (the overlay has about 150 lines of non-UI logic, and the server already computes furigana and romaji), PWA beyond a two-hour throwaway.
+- **Furigana:** `partial` messages are plain text; `ruby` and `romaji` arrive only on immutable `final` segments, so a custom Compose `RubyCaptionText` is practical. Timebox it to one day; fall back to a WebView transcript only if kinsoku line breaking still looks wrong or p95 frame time is above 16 ms under a 10 Hz partial test.
+- **Module layout** (`android/`): `app`; `core:protocol` (DTOs, WebSocket client, no `android.*`); `core:session` (transcript, partial/final merge, auto-scroll state); `core:designsystem` (theme from `design/tokens.json`, `RubyCaptionText`, Jump-to-live pill, Stop pill, toolbar); `feature:viewer`, `feature:settings`; `surface:service`, `surface:liveupdate`, `surface:widget`, `surface:qstile`; `engine:asr-local` (phase 3). Every screen and surface talks to one `SessionRepository`/`CaptionStreamSource` interface, so on-device ASR (phase 3) can replace the LAN socket without touching the UI. Libraries: OkHttp or Ktor for the socket, kotlinx.serialization (`ignoreUnknownKeys`), DataStore, manual DI first.
+- **Foreground service:** a service is needed in practice to keep the LAN socket alive while the user is in Zoom, though Live Updates themselves do not require one. `dataSync` has a 6 h per 24 h timeout on Android 15+; `connectedDevice` does not fit a Wi-Fi socket; `mediaPlayback` is for real playback only; `microphone` and `mediaProjection` belong to phase 3. Plan: `specialUse` with a clear justification for the viewer (verify Play review friction; fall back to `dataSync` or ship to Play only with phase 3).
+- **Local network permission (checked in the Android docs):** apps targeting Android 17 (API 37) need the `ACCESS_LOCAL_NETWORK` runtime permission for any outgoing TCP connection to a local address and for `NsdManager`; the system service picker avoids the permission for discovery. Plan: build the viewer with `targetSdk 36` first, then test the permission flow on the `android-37.0` emulator before raising it.
+- **Live Update shape (checked):** show the promoted ongoing notification only while recording (`BigTextStyle`, chronometer, Stop and Open actions, `setRequestPromotedOngoing(true)`), never as a launcher; the widget and tile are the launchers.
+- **Contract tests:** one hand-written JSON Schema (`protocol/schema/v1.json`) and one golden replay (`protocol/fixtures/v1_replay.jsonl`, every message type plus an unknown type, an unknown field and a legacy segment). Python checks it with `jsonschema`, the overlay and the Kotlin client deserialize it and must ignore unknown fields. No codegen.
+- **Spike first (about 2 days, all on the laptop emulators):** (1) a foreground service posting a promoted Live Update on `android-36.1` and `37.0`, with `canPostPromotedNotifications()` and `hasPromotedCharacteristics()` both true; (2) M3 Expressive screen plus `RubyCaptionText` under a 10 Hz partial stress test; (3) freeform window down to 240×320 dp, a Glance 4×2 widget and a QS tile on the same state; (4) the real backend over `10.0.2.2`.
+- **Numbers not to rely on:** APK sizes, RAM overhead and "1–2 weeks to learn Compose" in the discussion are estimates, not measurements. Measure on the spike APK.
+
+### D2 Phones need a desktop first
+
+Viewer only (A1/I1), then on-device recognition later (A3/I3).
+
+### D3 Language colours
+
+Keep id off-white, ja rose, en sky, softened (done in the overlay).
+
+### D4 Order (changed)
+
+Android A0/A1/A2 → Windows W3 spike (do NeMo-Speech.cpp and CTranslate2 run there?) → Windows W1/W2/W4 → iOS I0/I1/I2 once a Mac and an iPhone are available. Reason: iOS is blocked until then, while the Windows overlay reuses the Rust code that already exists.
+
+### D5 Pairing and transport design (for item 1.2, when a real phone is used)
+
+- Opt-in `--lan` mode; default stays `127.0.0.1`.
+- TLS with a self-signed ECDSA P-256 certificate created on first `--lan` run. The phone pins the SHA-256 of the certificate, not the IP, so a new DHCP address does not need re-pairing.
+- Pairing: "Pair phone" on the desktop shows a QR code with host, port, certificate fingerprint and a 128-bit one-time code (valid 2 minutes, single use, 5 tries). The phone posts the code and its name to `/api/pair` and receives a 256-bit per-device token; the server stores only its hash. Every later request and the `/ws` handshake send `Authorization: Bearer`, never a query string.
+- Token storage on Android: an `AndroidKeyStore` AES-GCM key encrypting the token inside DataStore (`EncryptedSharedPreferences` is deprecated; verify before relying on that).
+- Revocation: a list of paired devices on the desktop with a Revoke button that closes that device's socket.
+- Discovery after an IP change: mDNS (`_lmt._tcp`, TXT `id=<server id>`) with a manual "update IP" fallback.
+- **Biggest risk: Wi-Fi client isolation** on dorm and campus networks blocks phone-to-laptop traffic and mDNS. Test with `ping`/`nc` before writing any app code. Escape hatches: Tailscale/WireGuard, the laptop's hotspot, or `adb reverse tcp:8700 tcp:8700` over USB.
+- Cleartext stays off in release builds; a debug-only network security config allows `10.0.2.2` while TLS is not done.
 
 ## 8. Not planned
 

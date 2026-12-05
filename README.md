@@ -94,7 +94,7 @@ Ideas, not promises. The order is roughly what would come first.
 
 **Windows, Android, iOS and the desktop redesign**
 
-The full plan, with phases, dependencies, platform limits and open decisions, is in [docs/ROADMAP.md](docs/ROADMAP.md). In short:
+The full plan, with phases, dependencies, platform limits and the decisions taken (Android stack, order, pairing design), is in [docs/ROADMAP.md](docs/ROADMAP.md). The backend protocol is documented in [docs/protocol.md](docs/protocol.md) and the latest audit in [docs/audit-2026-12.md](docs/audit-2026-12.md). In short:
 - A shared groundwork phase comes first: a written protocol, pairing and auth for phones, a throttled "ambient" stream for system surfaces, and shared design tokens.
 - Android and iOS start with a **captions viewer** that connects to the desktop backend, then add system surfaces (Android Live Updates, Pop-up View, widget and tile; iOS Dynamic Island, Live Activity, PiP captions, widgets and Control Center). On-device recognition comes last.
 - Each platform begins with a short spike on a real device, because Android apps can opt out of audio capture and iOS cannot capture another app's call audio at all.
