@@ -3,7 +3,7 @@
     python tools/gen_tokens.py          # rewrite overlay/src/tokens.rs
     python tools/gen_tokens.py --check  # exit 1 if it is out of date
 
-Only Rust is generated today; Kotlin and Swift targets are added with the Android and iOS projects.
+Rust (overlay) and Kotlin (Android app) are generated; the Swift target is added with the iOS project.
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "design" / "tokens.json"
 RUST = ROOT / "overlay" / "src" / "tokens.rs"
+KOTLIN = ROOT / "android" / "app" / "src" / "main" / "kotlin" / "lmt" / "app" / "ui" / "Tokens.kt"
 
 
 def rgb(hex_: str) -> tuple[int, int, int]:
@@ -46,12 +47,39 @@ def rust(tokens: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def kotlin(tokens: dict) -> str:
+    def camel(k: str) -> str:
+        parts = k.split("_")
+        return parts[0] + "".join(p.capitalize() for p in parts[1:])
+
+    def cap(k: str) -> str:
+        return "".join(p.capitalize() for p in k.split("_"))
+
+    out = ["// GENERATED from design/tokens.json by tools/gen_tokens.py. Do not edit by hand.",
+           "package lmt.app.ui", "", "import androidx.compose.ui.graphics.Color", "", "object Tokens {"]
+    for name, spec in tokens["color"].items():
+        out.append(f"    val {camel(name)} = Color(0xFF{spec['value'].lstrip('#').upper()})")
+    pal = ", ".join(f"Color(0xFF{c.lstrip('#').upper()})" for c in tokens["speaker_palette"])
+    out.append(f"    val speakerPalette = listOf({pal})")
+    for name, v in tokens["alpha"].items():
+        out.append(f"    const val alpha{cap(name)} = {float(v)!r}f")
+    for name, v in tokens["radius"].items():
+        out.append(f"    const val radius{cap(name)} = {int(v)}")
+    for name, v in tokens["type"].items():
+        out.append(f"    const val type{cap(name)} = {float(v)!r}f")
+    out.append("}")
+    return "\n".join(out) + "\n"
+
+
 def main() -> int:
-    text = rust(json.loads(SRC.read_text()))
+    tokens = json.loads(SRC.read_text())
+    targets = [(RUST, rust(tokens)), (KOTLIN, kotlin(tokens))]
     if "--check" in sys.argv:
-        return 0 if RUST.exists() and RUST.read_text() == text else 1
-    RUST.write_text(text)
-    print("wrote", RUST.relative_to(ROOT))
+        return 0 if all(p.exists() and p.read_text() == t for p, t in targets) else 1
+    for path, text in targets:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        print("wrote", path.relative_to(ROOT))
     return 0
 
 

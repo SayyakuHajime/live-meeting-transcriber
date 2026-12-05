@@ -1,0 +1,14 @@
+plugins { alias(libs.plugins.kotlin.jvm) }
+dependencies {
+    api(project(":core:protocol"))
+    api(libs.coroutines.core)
+    implementation(libs.okhttp)
+    testImplementation(libs.kotlin.test)
+    testImplementation(libs.coroutines.test)
+}
+tasks.test { useJUnitPlatform() }
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
