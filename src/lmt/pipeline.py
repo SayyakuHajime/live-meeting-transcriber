@@ -10,6 +10,7 @@ from pathlib import Path
 from . import audio
 from .asr import AsrStream
 from .engine import Engine
+from .ambient import Ambient
 from .refine import Refiner
 from .transcript import MIC, SYS, Transcript
 from .whisper_asr import WhisperStream
@@ -41,6 +42,9 @@ class Pipeline:
         self._pending: set[asyncio.Task] = set()   # mic finals held back for the echo check
         self._flush = asyncio.Event()
         self._warned: dict[str, str] = {}
+        self.ambient = Ambient()
+        self._last_final: dict | None = None      # newest finished sentence, for the ambient stream
+        self._started_wall: float | None = None   # unix time recording started
         self._sys_voice = -1e9               # monotonic time the system channel last carried speech
 
     # ---- lifecycle ------------------------------------------------------
@@ -71,6 +75,8 @@ class Pipeline:
             raise RuntimeError("Indonesian + Japanese needs Whisper: "
                                + ((self.refiner.error if self.refiner else "") or "not available"))
         self.recording, self.started_at = True, time.monotonic()
+        self._started_wall, self._last_final = time.time(), None
+        self.ambient = Ambient()
         for ch, src in sources.items():
             if mix:
                 assert self.refiner
@@ -107,6 +113,10 @@ class Pipeline:
             self.levels = {MIC: 0.0, SYS: 0.0}
             snap = self.transcript.snapshot() if self.transcript else None
             await self.broadcast({"type": "recording", "recording": False, "session": snap})
+            amb = self.ambient.update(now=time.monotonic(), recording=False, started_at=self._started_wall, lag=0.0,
+                                      last_final=self._last_final)
+            if amb:
+                await self.broadcast(amb)
 
     # ---- internals ------------------------------------------------------
     async def _pump(self, ch: str, src, stream: AsrStream) -> None:
@@ -141,6 +151,9 @@ class Pipeline:
                 return
             added = self.transcript.add_final(ch, text, words)
             if added:
+                last = added[-1]
+                self._last_final = {"id": last.id, "speaker": last.speaker, "text": last.text, "lang": last.lang,
+                                    "name": self.transcript.display_name(last.speaker)}
                 await self.broadcast({"type": "final", "segments": [s.to_dict() for s in added],
                                       "speakers": self.transcript.speaker_summary()})
 
@@ -168,6 +181,10 @@ class Pipeline:
             await self.broadcast({"type": "levels", "mic": round(self.levels[MIC], 3),
                                   "sys": round(self.levels[SYS], 3), "lag": round(lag, 2),
                                   "elapsed": round(time.monotonic() - self.started_at, 1)})
+            amb = self.ambient.update(now=time.monotonic(), recording=True, started_at=self._started_wall, lag=lag,
+                                      last_final=self._last_final)
+            if amb:
+                await self.broadcast(amb)
             for ch, s in self._streams.items():
                 msg = f"{ch}: {s.error}" if s.error else ""
                 if msg and msg != self._warned.get(ch):          # once per distinct error, not 10x a second

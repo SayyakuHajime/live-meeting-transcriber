@@ -1,0 +1,108 @@
+# Backend protocol (version 1)
+
+Everything a client (the desktop overlay, the web page, and the planned Android and iOS apps) can send to or receive from the backend. This document was written from `src/lmt/server.py`, `pipeline.py`, `transcript.py` and `ambient.py`; `tests/test_ambient.py` checks the ambient stream's rules. If the code and this page disagree, the code is right: please fix the page.
+
+- Transport: one WebSocket at `/ws` (JSON text frames, UTF-8) plus a few HTTP endpoints. Default `http://127.0.0.1:8700`.
+- The server currently has **no authentication** and listens on localhost only. See roadmap item 1.2 before exposing it to a phone.
+- The `state` message carries `protocol`. Clients should refuse a higher major version than they know and ignore message types and fields they do not recognise (the server adds new ones without bumping the version).
+
+## Connecting
+
+On connect the server sends one `state` message with everything needed to draw the screen, then streams events. Reconnect with a fresh `state`; the transcript is inside it, so there is no replay.
+
+## Server to client messages
+
+All have `"type"`. Times in `start`/`end` are seconds since the recording started.
+
+### `state` (on connect, and when the engine state changes)
+
+```json
+{"type": "state", "protocol": 1,
+ "engine": {"status": "ready", "error": "", "detail": "", "model": "multi", "language": "mix",
+            "models": {"en": {"label": "...", "languages": ["en-US"]}}},
+ "devices": {"mics": [{"name": "...", "description": "..."}], "monitors": [...],
+             "default_mic": "...", "default_monitor": "..."},
+ "demo": false, "gpu": {"name": "RTX 3050 Laptop GPU", "used_mib": 1480, "total_mib": 4096},
+ "recording": false, "session": null}
+```
+
+- `engine.status`: `stopped`, `starting`, `ready` or `error`. In `mix` language `ready` means Whisper is loaded.
+- `engine.language`: `en-US`, `ja-JP`, `auto` or `mix` (Indonesian + Japanese + English).
+- `gpu` is `null` without an NVIDIA GPU.
+- `session` is `null` before the first recording, else the snapshot below.
+
+### `recording`
+
+`{"type": "recording", "recording": true|false, "session": <snapshot>|null}`. Sent on start and on stop; on stop it carries the final snapshot.
+
+### `partial`
+
+`{"type": "partial", "channel": "sys"|"mic", "text": "..."}`. The words still being spoken on a channel. Replace, do not append; `text: ""` clears it. Mixed mode sends these about every 1.5 to 4 s, the Nemotron modes much faster.
+
+### `final`
+
+```json
+{"type": "final",
+ "segments": [{"id": 12, "channel": "sys", "speaker": "sys:1", "text": "電子処方箋トラブルで使えない",
+               "start": 27.3, "end": 31.1, "romaji": "denshi shohou sen toraburu de tsukaenai",
+               "ruby": [["電子", "でんし"], ["処方箋", "しょほうせん"]], "lang": "ja"}],
+ "speakers": [{"key": "sys:1", "name": "Speaker 1", "words": 120, "share": 0.6}]}
+```
+
+A sentence that will not change. `speaker` is a stable key: `you` (the microphone), `others` (system audio without speaker separation, always the case in `mix`), or `sys:N`. `lang` is `id`, `ja`, `en`, or `""` when unknown (the Nemotron modes). `romaji` is set for Japanese text only. `ruby` is a list of `[surface, furigana]` pieces and is `[]` unless the text contains kanji. Join segments of one speaker into a paragraph when `start - previous.end <= 2.0` s.
+
+### `speakers`, `title`
+
+`{"type": "speakers", "speakers": [...]}` after a rename, `{"type": "title", "title": "..."}` after a title change.
+
+### `levels` (about 5 per second while recording)
+
+`{"type": "levels", "mic": 0.12, "sys": 0.40, "lag": 1.1, "elapsed": 63.2}`. Loudness 0..1 per channel, caption latency in seconds, seconds since start. Not for ambient surfaces (see `ambient`).
+
+### `ambient` (throttled, for system surfaces)
+
+```json
+{"type": "ambient", "protocol": 1, "seq": 7, "recording": true, "started_at": 1764780123.4, "lag": 1.1,
+ "last": {"speaker": "sys:1", "name": "Speaker 1", "text": "...", "lang": "id"}}
+```
+
+Meant for Android promoted notifications and widgets, iOS Live Activities and the Dynamic Island, which refresh on a budget. Rules (see `src/lmt/ambient.py`):
+
+- Sent immediately when recording starts or stops.
+- A new finished sentence is sent at most every 2 s; the newest one wins.
+- Otherwise only a heartbeat every 3 s, and only if the latency moved by about 0.5 s or more.
+- The payload stays under 1 KB (measured 105 to 260 bytes). `last.text` keeps the **end** of a long sentence and is cut at 240 characters.
+- There is no elapsed counter: run your own timer from `started_at` (unix seconds). `last` is absent until the first sentence of a recording.
+- In a 60 s mixed-mode test: 16 ambient messages against 299 `levels`, 35 `partial` and 15 `final`.
+
+### `gpu`, `warn`, `error`
+
+`{"type": "gpu", "gpu": {...}|null}` when VRAM use changes (small, the transcript is not resent). `{"type": "warn"|"error", "message": "..."}`: shown to the user; a `warn` is sent once per distinct problem.
+
+### Session snapshot
+
+`{"session_id": "2026-12-03_200449", "title": "...", "segments": [<segment>...], "names": {"sys:1": "Speaker 1"}, "speakers": [...]}`.
+
+## Client to server messages
+
+| `type` | Fields | Effect |
+|---|---|---|
+| `start` | `mic`, `sys` (device names or empty), `language`, `title` | Start recording (`language` as in `engine.language`; `mix` needs Whisper, others need the engine) |
+| `stop` | | Stop and flush |
+| `rename` | `key`, `name` | Rename a speaker (empty name resets it) |
+| `title` | `title` | Set the session title |
+| `engine` | `model` (`en` or `multi`) | Restart the Nemotron engine; ignored while recording |
+| `devices` | | Re-list audio devices (answered with a new `state`) |
+
+Errors are reported as an `error` message, not by closing the socket.
+
+## HTTP
+
+| Method and path | Purpose |
+|---|---|
+| `POST /api/start`, `POST /api/stop`, `POST /api/toggle` | Control without a socket (what the overlay and a hotkey use). Start uses the default microphone and the default speaker monitor |
+| `GET /api/status` | `{"recording", "engine", "error", "whisper": {final_ms, finals, partial_ms, partials, audio_s}}`; `409` with `error` when a start fails |
+| `GET /api/export?fmt=md\|txt\|srt\|json` | The current session as a download |
+| `GET /` and `/static/...` | The web page |
+
+Sessions are also written as they happen to `~/.local/share/live-meeting-transcriber/sessions/<id>/transcript.jsonl` (one segment per line) with `meta.json` for title and names. There is no HTTP list of past sessions yet (roadmap item 1.5).

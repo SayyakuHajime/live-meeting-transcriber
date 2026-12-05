@@ -10,6 +10,7 @@ from aiohttp import WSMsgType, web
 
 from . import audio
 from .engine import MODELS, Engine, gpu_memory
+from .ambient import PROTOCOL
 from .pipeline import MIX, Demo, Pipeline
 from .refine import Refiner
 
@@ -54,7 +55,7 @@ class App:
         t = self.pipeline.transcript
         status, detail = self.engine_view()
         return {
-            "type": "state",
+            "type": "state", "protocol": PROTOCOL,
             "engine": {"status": status, "error": self.engine.error, "detail": detail,
                        "model": self.engine.model_key, "language": self.language,
                        "models": {k: {"label": v["label"], "languages": v["languages"]} for k, v in MODELS.items()}},
