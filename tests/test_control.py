@@ -21,6 +21,7 @@ def make_app():
     app = App.__new__(App)
     app.pipeline = FakePipeline()
     app.engine = SimpleNamespace(status="ready", error="")
+    app._engine_lock = asyncio.Lock()
     app.language = "en-US"
     app.devices = {"default_mic": "mic0", "default_monitor": "spk0.monitor"}
     return app

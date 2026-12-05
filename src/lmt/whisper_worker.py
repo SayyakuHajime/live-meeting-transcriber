@@ -23,6 +23,7 @@ HINTS = {0: None, 1: "id", 2: "ja", 3: "en"}
 MODEL = os.environ.get("LMT_WHISPER_MODEL", "large-v3-turbo")
 JA_BIAS = 0.4                # pick Japanese from this probability up
 EDGE = 1600                  # samples of context kept around a group (100 ms)
+MAX_PCM_BYTES = 64 * 32000        # 64 s of 16 kHz s16le: far above any utterance (they are capped at 15 s)
 PARTIAL_FLAG = 0x10          # request flag: live partial caption, one cheap pass
 MIN_DETECT_SECONDS = 1.2     # shorter clips: language detection is unreliable, reuse the hint
 
@@ -37,6 +38,10 @@ def pick_language(all_probs: list[tuple[str, float]], hint: str | None) -> str:
     if probs.get("ja", 0.0) >= JA_BIAS:
         return "ja"
     return max(probs, key=lambda c: probs[c])
+
+
+def valid_length(n: int) -> bool:
+    return 0 < n <= MAX_PCM_BYTES and n % 2 == 0
 
 
 def split_units(audio, rate: int = 16000) -> list[tuple[int, int]]:
@@ -219,6 +224,10 @@ def main() -> None:
         if len(head) < 8:
             return
         rid, n = struct.unpack("<II", head)
+        if not valid_length(n):                         # s16le audio only; refuse anything that is not a plausible clip
+            out.write(json.dumps({"id": rid >> 8, "error": f"bad request length {n}"}) + "\n")
+            out.flush()
+            return                                       # the stream is out of step now; the parent restarts the worker
         pcm = inp.read(n)
         if len(pcm) < n:
             return

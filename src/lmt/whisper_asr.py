@@ -27,8 +27,14 @@ class UtteranceCutter:
         self.buf = bytearray()
         self.base = 0.0                      # seconds (stream time) of buf[0]
 
+    MAX_SECONDS = 30.0      # if the GPU stalls, drop the oldest audio instead of growing without bound
+
     def add(self, chunk: bytes) -> None:
         self.buf += chunk
+        extra = len(self.buf) - int(self.MAX_SECONDS * BYTES_PER_SEC)
+        if extra > 0:
+            del self.buf[: extra - extra % 2]
+            self.base += (extra - extra % 2) / BYTES_PER_SEC
 
     @property
     def seconds(self) -> float:

@@ -46,7 +46,7 @@ class Ambient:
 
     def message(self, recording: bool, started_at: float | None, lag: float, last_final: dict | None) -> dict:
         msg: dict = {"type": "ambient", "protocol": PROTOCOL, "seq": self._seq, "recording": recording,
-                     "started_at": round(started_at, 3) if started_at else None, "lag": round(lag, 1)}
+                     "started_at": round(started_at, 3) if started_at is not None else None, "lag": round(lag, 1)}
         if last_final:
             text = last_final["text"].strip()
             if len(text) > MAX_TEXT:

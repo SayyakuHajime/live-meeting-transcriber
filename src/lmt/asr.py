@@ -45,7 +45,11 @@ class AsrStream:
             self._q.put_nowait(chunk)
 
     async def close(self) -> None:
-        self._q.put_nowait(None)
+        try:
+            self._q.put_nowait(None)
+        except asyncio.QueueFull:                   # engine stalled: make room for the end marker
+            self._q.get_nowait()
+            self._q.put_nowait(None)
         if self._task:
             try:
                 await asyncio.wait_for(self._task, 15)

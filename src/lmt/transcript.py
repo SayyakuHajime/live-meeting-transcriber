@@ -7,6 +7,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from . import security
 from .romaji import ruby, to_romaji
 
 _CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\u3000-\u303f\uff00-\uffef]")
@@ -174,15 +175,16 @@ class Transcript:
     # ---- persistence ----------------------------------------------------
     def _append(self, seg: Segment) -> None:
         if self.persist_path:
-            self.persist_path.parent.mkdir(parents=True, exist_ok=True)
-            with self.persist_path.open("a") as f:
+            security.private_mkdir(self.persist_path.parent)
+            with security.open_private_append(self.persist_path) as f:
                 f.write(json.dumps(seg.to_dict()) + "\n")
 
     def _save_meta(self) -> None:
         if self.persist_path:
             meta = self.persist_path.with_name("meta.json")
-            meta.parent.mkdir(parents=True, exist_ok=True)
+            security.private_mkdir(meta.parent)
             meta.write_text(json.dumps({"title": self.title, "names": self.names}, indent=2))
+            meta.chmod(0o600)
 
     def set_title(self, title: str) -> None:
         self.title = title.strip() or "Untitled meeting"

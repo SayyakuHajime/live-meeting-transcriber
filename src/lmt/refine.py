@@ -39,6 +39,8 @@ class Refiner:
             return "stopped"
         if not self._ready.done():
             return "starting"
+        if self._ready.cancelled() or self._ready.exception() is not None:
+            return "error"
         return "ready" if self._ready.result() and self.proc else "error"
 
     @staticmethod
@@ -66,9 +68,14 @@ class Refiner:
         libs = _cuda12_libs()
         if libs:
             env["LD_LIBRARY_PATH"] = libs + (os.pathsep + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
-        self.proc = await asyncio.create_subprocess_exec(
-            sys.executable, "-m", "lmt.whisper_worker", env=env, stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        try:
+            self.proc = await asyncio.create_subprocess_exec(
+                sys.executable, "-m", "lmt.whisper_worker", env=env, stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        except OSError as e:
+            self.error = f"Cannot start the Whisper worker: {e}"
+            self._ready = None
+            return False
         assert self.proc.stdout
         try:
             line = await asyncio.wait_for(self.proc.stdout.readline(), 180)
@@ -78,6 +85,7 @@ class Refiner:
         if not ok:
             self.error = "Whisper worker failed to start"
             await self.stop()
+            self._ready = None                     # the next Start tries again instead of failing forever
         return ok
 
     async def transcribe(self, pcm: bytes, hint: str | None = None) -> list[dict] | None:
@@ -101,14 +109,14 @@ class Refiner:
         async with self._lock:
             rid, self._next = self._next, self._next + 1
             try:
-                self.proc.stdin.write(struct.pack("<II", (rid << 8) | flags | LANG_CODES.get(hint, 0), len(pcm)) + pcm)
+                self.proc.stdin.write(struct.pack("<II", ((rid & 0xFFFFFF) << 8) | flags | LANG_CODES.get(hint, 0), len(pcm)) + pcm)
                 await self.proc.stdin.drain()
                 while True:           # answers are matched by id: a late answer to an earlier request is dropped
                     line = await asyncio.wait_for(self.proc.stdout.readline(), 30)
                     msg = json.loads(line)
-                    if msg.get("id") == rid:
+                    if msg.get("id") == rid & 0xFFFFFF:
                         break
-            except (asyncio.TimeoutError, json.JSONDecodeError, ConnectionError, OSError) as e:
+            except (asyncio.TimeoutError, asyncio.LimitOverrunError, ValueError, ConnectionError, OSError) as e:
                 self.error = f"Whisper worker: {type(e).__name__}"
                 await self._restart()
                 return None

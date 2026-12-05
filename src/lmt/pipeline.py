@@ -42,6 +42,8 @@ class Pipeline:
         self._pending: set[asyncio.Task] = set()   # mic finals held back for the echo check
         self._flush = asyncio.Event()
         self._warned: dict[str, str] = {}
+        self._lifecycle = asyncio.Lock()
+        self._pumps: list[asyncio.Task] = []
         self.ambient = Ambient()
         self._last_final: dict | None = None      # newest finished sentence, for the ambient stream
         self._started_wall: float | None = None   # unix time recording started
@@ -49,74 +51,98 @@ class Pipeline:
 
     # ---- lifecycle ------------------------------------------------------
     async def start(self, *, mic: str | None, sys_src: str | None, language: str, title: str = "") -> None:
-        if self.recording:
-            return
-        if language != MIX and self.engine.status != "ready":
-            raise RuntimeError("Engine is not ready yet")
-        sid = time.strftime("%Y-%m-%d_%H%M%S")
-        t = Transcript(sid, persist_path=self.data_dir / "sessions" / sid / "transcript.jsonl")
-        if title.strip():
-            t.set_title(title)
-        self.transcript = t
-        self.levels = {MIC: 0.0, SYS: 0.0}
-        sources: dict[str, AsyncIterator] = {}
-        if self.demo:                      # demo: the file plays as the "other side"; mic stays silent
-            sources[SYS] = audio.file_feed(self.demo.path, self.demo.speed, self.demo.start, self.demo.seconds)
-        else:
-            if mic:
-                sources[MIC] = audio.capture(mic)
-            if sys_src:
-                sources[SYS] = audio.capture(sys_src)
-        if not sources:
-            raise RuntimeError("Pick at least one audio source")
-        self._flush = asyncio.Event()
-        mix = language == MIX               # Whisper replaces the Nemotron engine for this session
-        if mix and not (self.refiner and await self.refiner.ensure()):
-            raise RuntimeError("Indonesian + Japanese needs Whisper: "
-                               + ((self.refiner.error if self.refiner else "") or "not available"))
-        self.recording, self.started_at = True, time.monotonic()
-        self._started_wall, self._last_final = time.time(), None
-        self.ambient = Ambient()
-        for ch, src in sources.items():
-            if mix:
-                assert self.refiner
-                stream = WhisperStream(self.refiner, on_partial=self._partial(ch), on_final=self._final(ch))
+        async with self._lifecycle:                 # two Start presses (overlay + web page) must not run side by side
+            if self.recording:
+                return
+            if language != MIX and self.engine.status != "ready":
+                raise RuntimeError("Engine is not ready yet")
+            # Everything that can fail comes first, before any shared state or file is touched.
+            sources: dict[str, AsyncIterator] = {}
+            if self.demo:                      # demo: the file plays as the "other side"; mic stays silent
+                sources[SYS] = audio.file_feed(self.demo.path, self.demo.speed, self.demo.start, self.demo.seconds)
             else:
-                stream = AsrStream(self.engine.ws_url, language=language, diarize=(ch == SYS),
-                                   on_partial=self._partial(ch), on_final=self._final(ch))
-            stream.start()
-            self._streams[ch] = stream
-            self._tasks.append(asyncio.create_task(self._pump(ch, src, stream)))
-        self._tasks.append(asyncio.create_task(self._ticker()))
-        await self.broadcast({"type": "recording", "recording": True, "session": t.snapshot()})
+                if mic:
+                    sources[MIC] = audio.capture(mic)
+                if sys_src:
+                    sources[SYS] = audio.capture(sys_src)
+            if not sources:
+                raise RuntimeError("Pick at least one audio source")
+            mix = language == MIX               # Whisper replaces the Nemotron engine for this session
+            if mix and not (self.refiner and await self.refiner.ensure()):
+                raise RuntimeError("Indonesian + Japanese needs Whisper: "
+                                   + ((self.refiner.error if self.refiner else "") or "not available"))
+            stamp = time.time()
+            while (self.data_dir / "sessions" / time.strftime("%Y-%m-%d_%H%M%S", time.localtime(stamp))).exists():
+                stamp += 1                      # stop + start inside one second must not share a folder
+            sid = time.strftime("%Y-%m-%d_%H%M%S", time.localtime(stamp))
+            t = Transcript(sid, persist_path=self.data_dir / "sessions" / sid / "transcript.jsonl")
+            if title.strip():
+                t.set_title(title)
+            self.transcript = t
+            self.levels = {MIC: 0.0, SYS: 0.0}
+            self._flush = asyncio.Event()
+            self.recording, self.started_at = True, time.monotonic()
+            self._started_wall, self._last_final = time.time(), None
+            self.ambient = Ambient()
+            try:
+                for ch, src in sources.items():
+                    if mix:
+                        assert self.refiner
+                        stream = WhisperStream(self.refiner, on_partial=self._partial(ch), on_final=self._final(ch))
+                    else:
+                        stream = AsrStream(self.engine.ws_url, language=language, diarize=(ch == SYS),
+                                           on_partial=self._partial(ch), on_final=self._final(ch))
+                    stream.start()
+                    self._streams[ch] = stream
+                    self._pumps.append(asyncio.create_task(self._pump(ch, src, stream)))
+                self._tasks.extend(self._pumps)
+                self._tasks.append(asyncio.create_task(self._ticker()))
+                await self.broadcast({"type": "recording", "recording": True, "session": t.snapshot()})
+            except BaseException:
+                await self._teardown()          # no half-started recording: close what was opened, say "not recording"
+                raise
 
     async def stop(self) -> None:
-        if not self.recording:
-            return
-        self.recording = False
-        self._flush.set()                         # release held mic finals now (echo check still runs)
-        try:
-            if self._pending:
-                await asyncio.wait_for(asyncio.gather(*self._pending, return_exceptions=True), 5)
-            for t in self._tasks:
-                t.cancel()
-            await asyncio.wait_for(asyncio.gather(*self._tasks, return_exceptions=True), 5)
-            await asyncio.wait_for(
-                asyncio.gather(*(s.close() for s in self._streams.values()), return_exceptions=True), 30)
-            if self._pending:                      # closing the streams can emit one last mic final
-                await asyncio.wait_for(asyncio.gather(*self._pending, return_exceptions=True), 5)
-        except asyncio.TimeoutError:
-            pass  # never leave the UI stuck in "recording"
-        finally:
-            self._streams.clear()
-            self._tasks.clear()
-            self.levels = {MIC: 0.0, SYS: 0.0}
+        async with self._lifecycle:
+            if not self.recording:
+                return
+            await self._teardown()
             snap = self.transcript.snapshot() if self.transcript else None
             await self.broadcast({"type": "recording", "recording": False, "session": snap})
             amb = self.ambient.update(now=time.monotonic(), recording=False, started_at=self._started_wall, lag=0.0,
                                       last_final=self._last_final)
             if amb:
                 await self.broadcast(amb)
+
+    @staticmethod
+    async def _within(coro, seconds: float) -> None:
+        """Run one cleanup stage; a stage that hangs must not stop the stages after it."""
+        try:
+            await asyncio.wait_for(coro, seconds)
+        except (asyncio.TimeoutError, Exception):
+            pass
+
+    async def _teardown(self) -> None:
+        self.recording = False
+        self._flush.set()                         # release held mic finals now (echo check still runs)
+        try:
+            if self._pending:
+                await self._within(asyncio.gather(*self._pending, return_exceptions=True), 5)
+            for t in self._tasks:
+                t.cancel()
+            if self._tasks:
+                await self._within(asyncio.gather(*self._tasks, return_exceptions=True), 5)
+            if self._streams:
+                await self._within(asyncio.gather(*(s.close() for s in self._streams.values()), return_exceptions=True), 30)
+            if self._pending:                      # closing the streams can emit one last mic final
+                await self._within(asyncio.gather(*self._pending, return_exceptions=True), 5)
+        finally:
+            for t in list(self._pending):          # anything still held is dropped, never committed into the next session
+                t.cancel()
+            self._streams.clear()
+            self._tasks.clear()
+            self._pumps.clear()
+            self.levels = {MIC: 0.0, SYS: 0.0}
 
     # ---- internals ------------------------------------------------------
     async def _pump(self, ch: str, src, stream: AsrStream) -> None:
@@ -132,7 +158,11 @@ class Pipeline:
             await self.broadcast({"type": "error", "message": f"{ch} capture stopped: {e}"})
         finally:
             self.levels[ch] = 0.0
-        if self.demo and self.recording:    # file ended on its own: wrap up like a Stop press
+        # The source ended on its own (demo file finished, parec died, device unplugged): once every capture
+        # is gone there is nothing left to record, so wrap up like a Stop press instead of showing "Live" forever.
+        if self.recording and all(t.done() for t in self._pumps if t is not asyncio.current_task()):
+            if not self.demo:
+                await self.broadcast({"type": "warn", "message": f"{ch} capture ended; recording stopped"})
             asyncio.create_task(self.stop())
 
     def _partial(self, ch: str):
@@ -146,8 +176,10 @@ class Pipeline:
     echo_window = 4.0     # only hold a mic final if the system channel spoke within this many seconds
 
     def _final(self, ch: str):
+        owner = self.transcript                    # a late mic commit must never land in the next session
+
         async def commit(text: str, words: list[dict]) -> None:
-            if not self.transcript:
+            if not self.transcript or self.transcript is not owner:
                 return
             added = self.transcript.add_final(ch, text, words)
             if added:

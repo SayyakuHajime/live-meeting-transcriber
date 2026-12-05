@@ -3,7 +3,9 @@
 Everything a client (the desktop overlay, the web page, and the planned Android and iOS apps) can send to or receive from the backend. This document was written from `src/lmt/server.py`, `pipeline.py`, `transcript.py` and `ambient.py`; `tests/test_ambient.py` checks the ambient stream's rules. If the code and this page disagree, the code is right: please fix the page.
 
 - Transport: one WebSocket at `/ws` (JSON text frames, UTF-8) plus a few HTTP endpoints. Default `http://127.0.0.1:8700`.
-- The server currently has **no authentication** and listens on localhost only. See roadmap item 1.2 before exposing it to a phone.
+- The server has **no login** and listens on localhost only. See roadmap item 1.2 before exposing it to a phone.
+- **Host and Origin are checked** (`src/lmt/security.py`). `Host` must be `127.0.0.1`, `localhost` or `[::1]` (more names via `LMT_ALLOWED_HOSTS`), otherwise `403`. A request with an `Origin` header (every browser WebSocket and cross-site POST) must come from this same server, otherwise `403`. This stops a web page you have open from reading the live transcript, starting the microphone or, through DNS rebinding, reading saved sessions. Clients that send no `Origin` (the overlay, curl, a phone app) are not affected.
+- WebSocket frames from clients are limited to 64 KiB. Saved transcripts are created `0600` in `0700` folders.
 - The `state` message carries `protocol`. Clients should refuse a higher major version than they know and ignore message types and fields they do not recognise (the server adds new ones without bumping the version).
 
 ## Connecting
@@ -87,14 +89,14 @@ Meant for Android promoted notifications and widgets, iOS Live Activities and th
 
 | `type` | Fields | Effect |
 |---|---|---|
-| `start` | `mic`, `sys` (device names or empty), `language`, `title` | Start recording (`language` as in `engine.language`; `mix` needs Whisper, others need the engine) |
+| `start` | `mic`, `sys` (names from `devices`, or empty), `language` (`en-US`, `ja-JP`, `auto`, `mix`), `title` | Start recording (`language` as in `engine.language`; `mix` needs Whisper, others need the engine) |
 | `stop` | | Stop and flush |
 | `rename` | `key`, `name` | Rename a speaker (empty name resets it) |
 | `title` | `title` | Set the session title |
 | `engine` | `model` (`en` or `multi`) | Restart the Nemotron engine; ignored while recording |
 | `devices` | | Re-list audio devices (answered with a new `state`) |
 
-Errors are reported as an `error` message, not by closing the socket.
+Errors are reported as an `error` message, not by closing the socket. Invalid input is refused the same way: a frame that is not a JSON object, an unknown `language`, a `mic`/`sys` that is not a listed device, or `title`/`name`/`key` text that is not a string of at most 200 (`key`: 40) characters. A frame over 64 KiB closes the socket (1009).
 
 ## HTTP
 

@@ -8,12 +8,15 @@ from pathlib import Path
 
 from aiohttp import WSMsgType, web
 
-from . import audio, sessions
+from . import audio, security, sessions
 from .engine import MODELS, Engine, gpu_memory
 from .ambient import PROTOCOL
+
 from .pipeline import MIX, Demo, Pipeline
 from .refine import Refiner
 from .transcript import Transcript
+
+LANGUAGES = {"en-US", "ja-JP", "auto", "mix"}
 
 UI_DIR = Path(__file__).parent / "ui"
 
@@ -26,14 +29,22 @@ class App:
         self.pipeline.refiner = Refiner()
         self.devices = audio.list_sources()
         self.lazy_engine = language == MIX      # mixed mode needs no Nemotron: load it only if another mode is used
+        self._engine_lock = asyncio.Lock()
+        self._gpu = gpu_memory()                # refreshed by status_loop; state() must not run nvidia-smi on the loop
 
     async def broadcast(self, msg: dict) -> None:
+        if not self.clients:
+            return                                 # nobody is listening: do not even serialise (levels run 5x a second)
         data = json.dumps(msg)
-        for ws in list(self.clients):
+
+        async def send(ws: web.WebSocketResponse) -> None:
             try:
-                await ws.send_str(data)
-            except ConnectionError:
+                await asyncio.wait_for(ws.send_str(data), 2.0)     # a phone that left the Wi-Fi must not stall the rest
+            except (ConnectionError, RuntimeError, OSError, asyncio.TimeoutError):
                 self.clients.discard(ws)
+                ws.force_close()
+
+        await asyncio.gather(*(send(ws) for ws in list(self.clients)))
 
     def engine_view(self) -> tuple[str, str]:
         """(status, detail) shown to the windows. In mixed mode "ready" means Whisper is loaded."""
@@ -46,11 +57,14 @@ class App:
         return self.engine.status, self.engine.detail
 
     async def _ensure_engine(self, language: str) -> None:
-        if language != MIX and self.engine.status == "stopped":
-            self.lazy_engine = False
-            await self.broadcast({"type": "warn", "message": "Loading the speech engine (about 25 s)"})
-            await self.engine.start()
-            await self.broadcast(self.state())
+        if language == MIX:
+            return
+        async with self._engine_lock:               # two Starts must not spawn two engines on one port
+            if self.engine.status in ("stopped", "error"):      # a failed start can be retried
+                self.lazy_engine = False
+                await self.broadcast({"type": "warn", "message": "Loading the speech engine (about 25 s)"})
+                await self.engine.start()
+                await self.broadcast(self.state())
 
     def state(self) -> dict:
         t = self.pipeline.transcript
@@ -60,44 +74,65 @@ class App:
             "engine": {"status": status, "error": self.engine.error, "detail": detail,
                        "model": self.engine.model_key, "language": self.language,
                        "models": {k: {"label": v["label"], "languages": v["languages"]} for k, v in MODELS.items()}},
-            "devices": self.devices, "demo": bool(self.demo), "gpu": gpu_memory(),
+            "devices": self.devices, "demo": bool(self.demo), "gpu": self._gpu,
             "recording": self.pipeline.recording, "session": t.snapshot() if t else None,
         }
 
     # ---- websocket ------------------------------------------------------
     async def ws(self, request: web.Request) -> web.WebSocketResponse:
-        ws = web.WebSocketResponse(heartbeat=20)
+        ws = web.WebSocketResponse(heartbeat=20, max_msg_size=64 * 1024)     # control messages are tiny
         await ws.prepare(request)
         self.clients.add(ws)
         await ws.send_str(json.dumps(self.state()))
         try:
             async for m in ws:
                 if m.type == WSMsgType.TEXT:
-                    await self.handle(json.loads(m.data))
+                    try:
+                        msg = json.loads(m.data)
+                    except ValueError:
+                        msg = None
+                    if not isinstance(msg, dict):
+                        await ws.send_str(json.dumps({"type": "error", "message": "expected a JSON object"}))
+                        continue
+                    await self.handle(msg)
         finally:
             self.clients.discard(ws)
         return ws
+
+    @staticmethod
+    def _text(msg: dict, key: str, limit: int = 200) -> str:
+        v = msg.get(key, "")
+        if not isinstance(v, str) or len(v) > limit:
+            raise RuntimeError(f"{key} must be text of at most {limit} characters")
+        return v
 
     async def handle(self, msg: dict) -> None:
         kind, p = msg.get("type"), self.pipeline
         try:
             if kind == "start":
-                self.language = msg.get("language", self.language)
+                language = msg.get("language", self.language)
+                if language not in LANGUAGES:
+                    raise RuntimeError(f"language must be one of {', '.join(sorted(LANGUAGES))}")
+                names = {d["name"] for d in self.devices.get("mics", []) + self.devices.get("monitors", [])}
+                for key in ("mic", "sys"):
+                    if msg.get(key) and msg[key] not in names:      # only devices the system actually lists
+                        raise RuntimeError(f"unknown audio device for {key}")
+                self.language = language
                 await self._ensure_engine(self.language)
-                await p.start(mic=msg.get("mic"), sys_src=msg.get("sys"), language=self.language,
-                              title=msg.get("title", ""))
+                await p.start(mic=msg.get("mic") or None, sys_src=msg.get("sys") or None, language=self.language,
+                              title=self._text(msg, "title"))
             elif kind == "stop":
                 await p.stop()
             elif kind == "rename" and p.transcript:
-                p.transcript.rename(msg["key"], msg.get("name", ""))
+                p.transcript.rename(self._text(msg, "key", 40), self._text(msg, "name"))
                 await self.broadcast({"type": "speakers", "speakers": p.transcript.speaker_summary()})
             elif kind == "title" and p.transcript:
-                p.transcript.set_title(msg.get("title", ""))
+                p.transcript.set_title(self._text(msg, "title"))
                 await self.broadcast({"type": "title", "title": p.transcript.title})
             elif kind == "engine" and not p.recording and msg.get("model") in MODELS:
                 asyncio.create_task(self._restart_engine(msg["model"]))
             elif kind == "devices":
-                self.devices = audio.list_sources()
+                self.devices = await asyncio.get_running_loop().run_in_executor(None, audio.list_sources)
                 await self.broadcast(self.state())
         except Exception as e:  # surface to the UI instead of dying silently
             await self.broadcast({"type": "error", "message": str(e)})
@@ -115,7 +150,7 @@ class App:
             await asyncio.sleep(2)
             if not self.clients:
                 continue
-            gpu = await asyncio.get_running_loop().run_in_executor(None, gpu_memory)   # nvidia-smi: not on the loop
+            gpu = self._gpu = await asyncio.get_running_loop().run_in_executor(None, gpu_memory)   # nvidia-smi: not on the loop
             cur = self.engine_view()
             if cur != last_engine:                  # engine state changed: send everything
                 last_engine = cur
@@ -176,10 +211,11 @@ class App:
         return self._download(t, request.query.get("fmt", "md"))
 
     # ---- saved sessions --------------------------------------------------
-    def _session(self, request: web.Request) -> Transcript:
+    async def _session(self, request: web.Request) -> Transcript:
         sid = request.match_info["id"]
         live = self.pipeline.transcript if self.pipeline.recording else None
-        t = live if (live and live.session_id == sid) else sessions.load(self.pipeline.data_dir, sid)
+        t = live if (live and live.session_id == sid) else await asyncio.get_running_loop().run_in_executor(
+            None, sessions.load, self.pipeline.data_dir, sid)
         if t is None:
             raise web.HTTPNotFound(text="No such session")
         return t
@@ -195,15 +231,16 @@ class App:
         return web.json_response({"sessions": items})
 
     async def session_get(self, request: web.Request) -> web.Response:
-        return web.json_response(self._session(request).snapshot())
+        return web.json_response((await self._session(request)).snapshot())
 
     async def session_export(self, request: web.Request) -> web.Response:
-        return self._download(self._session(request), request.query.get("fmt", "md"))
+        return self._download(await self._session(request), request.query.get("fmt", "md"))
 
 
 def build_app(engine: Engine, data_dir: Path, demo: Demo | None = None, language: str = "en-US") -> web.Application:
     app_state = App(engine, data_dir, demo, language)
-    app = web.Application()
+    security.harden_data_dir(data_dir)
+    app = web.Application(middlewares=[security.guard()])
     app["state"] = app_state
 
     async def index(_: web.Request) -> web.FileResponse:
@@ -217,7 +254,10 @@ def build_app(engine: Engine, data_dir: Path, demo: Demo | None = None, language
             a["refiner_task"] = asyncio.create_task(app_state.pipeline.refiner.ensure())
 
     async def on_cleanup(a: web.Application) -> None:
-        a["status_task"].cancel()
+        pending = [a[k] for k in ("status_task", "engine_task", "refiner_task") if k in a]
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
         await app_state.pipeline.stop()
         await engine.stop()
         if app_state.pipeline.refiner:

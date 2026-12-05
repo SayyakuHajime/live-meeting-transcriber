@@ -18,7 +18,7 @@ _SEGMENT_KEYS = {f.name for f in fields(Segment)}
 
 
 def is_session_id(value: str) -> bool:
-    return bool(SESSION_ID.match(value))
+    return bool(SESSION_ID.fullmatch(value))        # `$` would also accept a trailing newline
 
 
 def _read_segments(path: Path) -> list[Segment]:
