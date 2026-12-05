@@ -33,19 +33,19 @@ Taken from the redesign brief. Behaviour is identical everywhere; only the surfa
 
 ## 3. Desktop redesign (Linux first, Windows reuses it)
 
-**Scope:** the floating window only. Everything below is a change to `overlay/src/main.rs`.
+**Status: done on Linux** (`overlay/src/main.rs`), verified by screenshots at 520×300 and at the 300×210 micro size.
 
-| # | Item | Notes and limits |
+| # | Item | Status and notes |
 |---|---|---|
-| 3.1 | Header: pulsing record dot, `Live MM:SS`, latency pill, centre drag pill; right side `Aa`, opacity, pin, close | `Aa` and opacity become popovers with sliders. The close button keeps the two-click guard so a stray click cannot end a meeting |
-| 3.2 | Transcript: 15 px, line-height 1.5, 28 px top fade, 4 px hover-only scrollbar, **Jump to live** | The fade is drawn as a gradient overlay; iced has no mask. Pausing is done by freezing the visible list while scrolled up, because iced's bottom anchor shifts content as it grows |
-| 3.3 | Footer: calm Stop pill with a square icon; ghost `Copy` (with "Copied") and `Settings`; remove `Quit` | |
-| 3.4 | Icons as SVG, not Unicode glyphs | Needs iced's `svg` feature. **It does not build offline today** (resvg's iced renderer crates are not in the local cargo cache); needs one online build, or draw icons from shapes |
-| 3.5 | Frosted-glass surface | **Not achievable as specified.** A layer-shell surface cannot ask KDE or Hyprland for backdrop blur through iced. Plan: a more opaque dark slate (`rgba(16,18,24,0.86)`) plus the hairline border. Real blur is a later experiment (KWin blur protocol) |
-| 3.6 | Micro-window mode (narrow or short window): single header row, 3–4 caption lines, one slim footer row, nothing clipped | Test at the current minimum 300×200 |
-| 3.7 | Same screen on the web Settings page | Optional; it already has its own layout |
+| 3.1 | Header: pulsing record dot, `Live MM:SS`, latency pill, centre drag pill; right side `Aa`, opacity, close | Done. `Aa` and opacity open small slider popovers. The close button keeps the two-click guard ("Quit?") so a stray click cannot end a meeting. No pin button: a layer-shell overlay is already always on top |
+| 3.2 | Transcript: 15 px default, line-height 1.5, top fade, 4 px hover-only scrollbar, **Jump to live** | Done. The fade is a gradient cover, because iced has no mask. Scrolling up freezes the visible transcript (a copy), so new lines do not move the view; the pill shows how many lines arrived meanwhile |
+| 3.3 | Footer: calm Stop pill with a square icon; ghost `Copy` ("Copied" for 2 s) and `Settings`; `Quit` removed | Done |
+| 3.4 | Icons as inline SVG, not Unicode glyphs | Done. Needs iced's `svg` feature, which had to be built once online (resvg crates) |
+| 3.5 | Frosted-glass surface | **Not done, not possible as specified.** A layer-shell surface cannot ask KDE or Hyprland for backdrop blur through iced. The window uses a dark slate (`rgba(16,18,24)`) at the user's opacity setting plus the hairline border, and no drop shadow (the layer surface ends at the window edge, so a shadow paints dark square corners). Real blur is a later experiment (KWin blur protocol) |
+| 3.6 | Micro-window mode (`width < 360` or `height < 260`) | Done: one header row, icon-only footer buttons, no Romaji/latency pill |
+| 3.7 | Same screen on the web Settings page | Not done; optional |
 
-Verify by measuring: screenshots at default, 300×200, and 900×700; scroll up and confirm the view does not move while new lines arrive; **Jump to live** returns to the end; every control reachable at the minimum size.
+Known limits: the window opens on the monitor that has the pointer or focus when it starts, and its saved margin is relative to that monitor; the Settings popovers close only by clicking their button again.
 
 ## 4. Windows
 

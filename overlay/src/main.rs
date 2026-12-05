@@ -1,14 +1,16 @@
 // lmt-overlay: the whole transcriber as one native floating window.
-// Transparent, always on top (Wayland layer-shell), draggable, resizable, with its own Start/Stop.
+// Dark slate surface, always on top (Wayland layer-shell), draggable, resizable, with its own Start/Stop.
 // It talks to the Python backend over /ws (live events) and HTTP (/api/toggle).
 use std::collections::HashMap;
 use std::path::PathBuf;
 
 use iced::futures::{SinkExt, StreamExt};
+use iced::font::Weight;
+use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::span;
-use iced::widget::text::Span;
-use iced::widget::{button, column, container, mouse_area, rich_text, row, scrollable, text, Space};
-use iced::{mouse, Border, Color, Element, Length, Padding, Point, Subscription, Task, Theme};
+use iced::widget::text::{LineHeight, Span};
+use iced::widget::{button, column, container, mouse_area, rich_text, row, scrollable, slider, stack, svg, text, Space};
+use iced::{gradient, mouse, Background, Border, Color, Element, Font, Length, Padding, Point, Radians, Subscription, Task, Theme};
 use iced_layershell::application;
 use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
 use iced_layershell::settings::{LayerShellSettings, Settings, StartMode};
@@ -65,7 +67,7 @@ struct Saved {
 
 impl Default for Saved {
     fn default() -> Self {
-        Saved { left: 120, top: 120, w: 520, h: 400, opacity: 0.86, font: 17.0, romaji: true }
+        Saved { left: 120, top: 120, w: 520, h: 400, opacity: 0.94, font: 15.0, romaji: true }
     }
 }
 
@@ -110,6 +112,13 @@ enum Event {
     Server(Value),
 }
 
+/// Which header popover is open.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Pop {
+    Font,
+    Glass,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Drag {
     Move,
@@ -126,8 +135,12 @@ enum Message {
     Settle,
     Toggle,
     Toggled(Result<String, String>),
-    Opacity(f32),
-    Font(f32),
+    OpacitySet(f32),
+    FontSet(f32),
+    TogglePop(Pop),
+    Tick,
+    Scrolled(f32),
+    JumpLive,
     ToggleRomaji,
     Copy,
     Copied(Result<(), String>),
@@ -177,6 +190,18 @@ struct App {
     grab_set: bool,
     settle: bool,
     last_move: Option<std::time::Instant>,
+    /// Blink phase for the record dot and the live caret.
+    pulse: bool,
+    pop: Option<Pop>,
+    /// Transcript as it was when the reader scrolled up. While set, new lines are held back so the view stays put.
+    frozen: Option<Frozen>,
+    copied_until: Option<std::time::Instant>,
+}
+
+#[derive(Clone)]
+struct Frozen {
+    turns: Vec<Turn>,
+    partial: HashMap<String, String>,
 }
 
 impl App {
@@ -290,11 +315,12 @@ impl App {
 }
 
 // ───────────── helpers ─────────────
-/// Text colour per spoken language: Indonesian white, Japanese red, English blue.
+/// Text colour per spoken language: Indonesian off-white, Japanese rose, English sky.
 fn lang_color(lang: &str) -> Color {
+    // Soft enough to read as body text; the brief asks for no saturated blue.
     match lang {
-        "ja" => Color::from_rgb8(0xFF, 0x6B, 0x6B),
-        "en" => Color::from_rgb8(0x6C, 0xB6, 0xFF),
+        "ja" => Color::from_rgb8(0xFC, 0xA5, 0xA5),
+        "en" => Color::from_rgb8(0x93, 0xC5, 0xFD),
         _ => INK,
     }
 }
@@ -335,8 +361,8 @@ fn turn_body<'a>(t: &'a Turn, f: f32) -> Element<'a, Message> {
 fn speaker_color(key: &str) -> Color {
     const SYS: [u32; 7] = [0x6fb4ee, 0xb6a0f2, 0xee93b8, 0xd9c473, 0x77cc9f, 0xf0a06e, 0x7fd0d6];
     let hex = match key {
-        "you" => 0xececee,
-        "others" => SYS[0],
+        "you" => 0x34d399,
+        "others" => 0x60a5fa,
         k => SYS[(k.split(':').nth(1).and_then(|x| x.parse::<usize>().ok()).unwrap_or(1).max(1) - 1) % SYS.len()],
     };
     Color::from_rgb8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
@@ -360,20 +386,104 @@ fn clock(sec: f64) -> String {
     format!("{:02}:{:02}", s / 60, s % 60)
 }
 
-const INK: Color = Color::from_rgb(0.925, 0.925, 0.933);
-const MUTED: Color = Color::from_rgb(0.62, 0.64, 0.68);
+// Design tokens (see docs/ROADMAP.md, section 2).
+const INK: Color = Color::from_rgb(0.953, 0.957, 0.965); // #F3F4F6 finalized text
+const MUTED: Color = Color::from_rgb(0.612, 0.639, 0.686); // #9CA3AF interim text, secondary UI
+const SLATE: (f32, f32, f32) = (16.0 / 255.0, 18.0 / 255.0, 24.0 / 255.0); // rgb(16,18,24) window surface
+const CRIMSON: Color = Color::from_rgb(0.973, 0.443, 0.443); // #F87171 on the tinted Stop pill
+const SCROLL_ID: &str = "transcript";
+const RADIUS: f32 = 16.0;
 
-fn btn_style(bg: Option<Color>, fg: Color) -> impl Fn(&Theme, button::Status) -> button::Style {
+fn tint(c: Color, a: f32) -> Color {
+    Color { a, ..c }
+}
+
+const MEDIUM: Font = Font { weight: Weight::Medium, ..Font::DEFAULT };
+
+// Icons are inline SVG (stroke 2, 24 px box) tinted at draw time.
+fn icon_svg(body: &str) -> svg::Handle {
+    svg::Handle::from_memory(format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{body}</svg>"##
+    ).into_bytes())
+}
+
+#[derive(Clone, Copy)]
+enum Icon {
+    Copy,
+    Settings,
+    Glass,
+    Close,
+    Stop,
+    Play,
+    Down,
+    Grip,
+}
+
+fn icon<'a>(kind: Icon, size: f32, color: Color) -> Element<'a, Message> {
+    static H: std::sync::OnceLock<Vec<svg::Handle>> = std::sync::OnceLock::new();
+    let hs = H.get_or_init(|| {
+        vec![
+            icon_svg(r#"<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>"#),
+            icon_svg(r#"<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>"#),
+            icon_svg(r##"<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="#fff"/>"##),
+            icon_svg(r#"<path d="M6 6l12 12M18 6L6 18"/>"#),
+            icon_svg(r##"<rect x="6" y="6" width="12" height="12" rx="3" fill="#fff" stroke="none"/>"##),
+            icon_svg(r##"<path d="M8 5.5v13l10.5-6.5z" fill="#fff"/>"##),
+            icon_svg(r#"<path d="M12 5v14M6 13l6 6 6-6"/>"#),
+            icon_svg(r#"<path d="M21 5L5 21M21 11L11 21M21 17L17 21" stroke-width="2"/>"#),
+        ]
+    });
+    svg(hs[kind as usize].clone()).width(size).height(size).style(move |_, _| svg::Style { color: Some(color) }).into()
+}
+
+fn ghost_style(fg: Color) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_, status| {
         let hover = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let base = bg.unwrap_or(Color::from_rgba(1.0, 1.0, 1.0, if hover { 0.16 } else { 0.06 }));
-        let background = if bg.is_some() && hover { Color { a: 0.88, ..base } } else { base };
-        button::Style { background: Some(background.into()), text_color: fg, border: Border { radius: 8.0.into(), width: if bg.is_some() { 0.0 } else { 1.0 }, color: Color::from_rgba(1.0, 1.0, 1.0, 0.10) }, ..Default::default() }
+        button::Style {
+            background: Some(Color::from_rgba(1.0, 1.0, 1.0, if hover { 0.10 } else { 0.0 }).into()),
+            text_color: if hover { INK } else { fg },
+            border: Border { radius: 8.0.into(), ..Default::default() },
+            ..Default::default()
+        }
     }
 }
 
-fn small_btn<'a>(label: &'a str, msg: Message) -> Element<'a, Message> {
-    button(text(label).size(13)).padding([6, 11]).style(btn_style(None, INK)).on_press(msg).into()
+fn pill_style(bg: Color, fg: Color) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_, status| {
+        let hover = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        button::Style {
+            background: Some(Color { a: (bg.a + if hover { 0.10 } else { 0.0 }).min(1.0), ..bg }.into()),
+            text_color: fg,
+            border: Border { radius: 999.0.into(), ..Default::default() },
+            ..Default::default()
+        }
+    }
+}
+
+/// Icon button for the header (28 px target).
+fn icon_btn<'a>(kind: Icon, color: Color, msg: Message) -> Element<'a, Message> {
+    button(container(icon(kind, 16.0, color)).center_x(Length::Fill).center_y(Length::Fill)).width(28).height(28).padding(0).style(ghost_style(color)).on_press(msg).into()
+}
+
+/// Ghost button: icon plus label (label dropped in a micro window).
+fn ghost_btn<'a>(kind: Icon, label: &'a str, compact: bool, msg: Message) -> Element<'a, Message> {
+    let content: Element<'a, Message> = if compact {
+        icon(kind, 16.0, MUTED)
+    } else {
+        row![icon(kind, 15.0, MUTED), text(label).size(13)].spacing(6).align_y(iced::Alignment::Center).into()
+    };
+    button(content).padding(if compact { [6, 8] } else { [6, 10] }).style(ghost_style(MUTED)).on_press(msg).into()
+}
+
+fn speaker_header<'a>(app: &'a App, key: &str) -> Element<'a, Message> {
+    let c = speaker_color(key);
+    row![
+        container(Space::new()).width(8).height(8).style(move |_| container::Style { background: Some(c.into()), border: Border { radius: 4.0.into(), ..Default::default() }, ..Default::default() }),
+        text(app.name(key)).size(12).font(MEDIUM).color(MUTED),
+    ]
+    .spacing(6)
+    .align_y(iced::Alignment::Center)
+    .into()
 }
 
 async fn copy_text(text: String) -> Result<(), String> {
@@ -496,13 +606,34 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
                 app.note = e;
             }
         }
-        Message::Opacity(d) => {
-            app.saved.opacity = (app.saved.opacity + d).clamp(0.2, 1.0);
+        Message::OpacitySet(v) => {
+            app.saved.opacity = v.clamp(0.2, 1.0);
             save(&app.saved);
         }
-        Message::Font(d) => {
-            app.saved.font = (app.saved.font + d).clamp(11.0, 40.0);
+        Message::FontSet(v) => {
+            app.saved.font = v.round().clamp(11.0, 32.0);
             save(&app.saved);
+        }
+        Message::TogglePop(p) => app.pop = if app.pop == Some(p) { None } else { Some(p) },
+        Message::Tick => {
+            app.pulse = !app.pulse;
+            if app.copied_until.is_some_and(|t| t <= std::time::Instant::now()) {
+                app.copied_until = None;
+            }
+        }
+        // Distance from the bottom. Scrolled up -> hold the transcript still; back at the bottom -> live again.
+        Message::Scrolled(from_bottom) => {
+            if from_bottom > 6.0 {
+                if app.frozen.is_none() {
+                    app.frozen = Some(Frozen { turns: app.turns.clone(), partial: app.partial.clone() });
+                }
+            } else {
+                app.frozen = None;
+            }
+        }
+        Message::JumpLive => {
+            app.frozen = None;
+            return iced::widget::operation::scroll_to(SCROLL_ID, scrollable::AbsoluteOffset { x: 0.0, y: 0.0 });
         }
         Message::ToggleRomaji => {
             app.saved.romaji = !app.saved.romaji;
@@ -540,14 +671,20 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
             app.quit_armed = true;
             return Task::perform(tokio::time::sleep(std::time::Duration::from_secs(3)), |_| Message::QuitExpired);
         }
-        Message::Copied(r) => app.note = match r { Ok(()) => "Copied".into(), Err(e) => e },
+        Message::Copied(r) => match r {
+            Ok(()) => {
+                app.note.clear();
+                app.copied_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(2));
+            }
+            Err(e) => app.note = e,
+        },
         Message::QuitExpired => app.quit_armed = false,
         _ => {}
     }
     Task::none()
 }
 
-fn subscription(_: &App) -> Subscription<Message> {
+fn subscription(app: &App) -> Subscription<Message> {
     let ws = Subscription::run(|| {
         iced::stream::channel(64, async |mut out| loop {
             if let Ok((mut ws, _)) = tokio_tungstenite::connect_async(args().url.as_str()).await {
@@ -569,102 +706,217 @@ fn subscription(_: &App) -> Subscription<Message> {
         iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => Some(Message::Release),
         _ => None,
     });
-    Subscription::batch([ws, input])
+    // The blink only runs while something is blinking, so an idle window does not redraw.
+    let tick = if app.recording || app.copied_until.is_some() {
+        iced::time::every(std::time::Duration::from_millis(550)).map(|_| Message::Tick)
+    } else {
+        Subscription::none()
+    };
+    Subscription::batch([ws, input, tick])
 }
 
 // ───────────── view ─────────────
 fn view(app: &App) -> Element<'_, Message> {
     let f = app.saved.font;
+    let micro = app.saved.w < 360 || app.saved.h < 260;
+    let side = if micro { 10.0 } else { 16.0 };
 
-    // header (drag handle)
+    // ── header: status | drag handle | controls
     let (dot, status) = if !app.connected {
-        (Color::from_rgb(0.83, 0.23, 0.25), "Backend offline".to_string())
+        (Color::from_rgb(0.97, 0.44, 0.44), "Backend offline".to_string())
     } else if app.engine == "starting" {
-        (Color::from_rgb(0.85, 0.64, 0.23), if app.detail.is_empty() { "Loading model".to_string() } else { app.detail.clone() })
+        (Color::from_rgb(0.95, 0.72, 0.30), if app.detail.is_empty() { "Loading model".to_string() } else { app.detail.clone() })
     } else if app.engine != "ready" {
-        (Color::from_rgb(0.83, 0.23, 0.25), format!("Engine {}", app.engine))
+        (Color::from_rgb(0.97, 0.44, 0.44), format!("Engine {}", app.engine))
     } else if app.recording {
-        (Color::from_rgb(0.83, 0.23, 0.25), if app.lag >= 0.5 { format!("Live {}  ·  {:.1}s behind", clock(app.elapsed), app.lag) } else { format!("Live {}", clock(app.elapsed)) })
+        (Color::from_rgb(0.94, 0.27, 0.27), format!("Live {}", clock(app.elapsed)))
     } else {
-        (Color::from_rgb(0.30, 0.70, 0.44), "Ready".to_string())
+        (Color::from_rgb(0.20, 0.83, 0.60), "Ready".to_string())
+    };
+    let dot_a = if app.recording && !app.pulse { 0.35 } else { 1.0 };
+    let lag_pill: Element<'_, Message> = if app.recording && app.lag >= 0.1 && !micro {
+        container(text(format!("{:.1}s", app.lag)).size(11).color(MUTED)).padding([2, 8]).style(|_| container::Style { background: Some(Color::from_rgba(1.0, 1.0, 1.0, 0.07).into()), border: Border { radius: 999.0.into(), ..Default::default() }, ..Default::default() }).into()
+    } else if app.recording && micro {
+        text(format!("· {:.1}s", app.lag)).size(11).color(MUTED).into()
+    } else {
+        Space::new().into()
+    };
+    let drag_pill: Element<'_, Message> = if micro {
+        Space::new().width(Length::Fill).into()
+    } else {
+        container(container(Space::new()).width(36).height(4).style(|_| container::Style { background: Some(Color::from_rgba(1.0, 1.0, 1.0, 0.22).into()), border: Border { radius: 2.0.into(), ..Default::default() }, ..Default::default() }))
+            .width(Length::Fill)
+            .center_x(Length::Fill)
+            .into()
+    };
+    let romaji_btn: Element<'_, Message> = if !micro && app.turns.iter().any(|t| !t.romaji.is_empty()) {
+        button(text("Romaji").size(11)).padding([3, 8]).style(pill_style(tint(INK, if app.saved.romaji { 0.14 } else { 0.05 }), if app.saved.romaji { INK } else { MUTED })).on_press(Message::ToggleRomaji).into()
+    } else {
+        Space::new().into()
+    };
+    let aa = button(container(text("Aa").size(13).font(MEDIUM)).center_x(Length::Fill).center_y(Length::Fill)).width(28).height(28).padding(0).style(ghost_style(if app.pop == Some(Pop::Font) { INK } else { MUTED })).on_press(Message::TogglePop(Pop::Font));
+    let close: Element<'_, Message> = if app.quit_armed {
+        button(text("Quit?").size(12).font(MEDIUM)).padding([5, 10]).style(pill_style(tint(CRIMSON, 0.22), CRIMSON)).on_press(Message::Quit).into()
+    } else {
+        icon_btn(Icon::Close, MUTED, Message::Quit)
     };
     let header = mouse_area(
         container(
             row![
-                container(Space::new()).width(8).height(8).style(move |_| container::Style { background: Some(dot.into()), border: Border { radius: 4.0.into(), ..Default::default() }, ..Default::default() }),
-                text(status).size(13).color(MUTED),
-                Space::new().width(Length::Fill),
-                text("Aa").size(13).color(MUTED),
-                small_btn("−", Message::Font(-1.0)),
-                small_btn("+", Message::Font(1.0)),
-                text("◐").size(14).color(MUTED),
-                small_btn("−", Message::Opacity(-0.08)),
-                small_btn("+", Message::Opacity(0.08)),
-                if app.turns.iter().any(|t| !t.romaji.is_empty()) { Element::from(button(text(if app.saved.romaji { "Romaji on" } else { "Romaji off" }).size(12)).padding([3, 8]).style(btn_style(None, if app.saved.romaji { INK } else { MUTED })).on_press(Message::ToggleRomaji)) } else { Space::new().into() },
+                container(Space::new()).width(8).height(8).style(move |_| container::Style { background: Some(tint(dot, dot_a).into()), border: Border { radius: 4.0.into(), ..Default::default() }, ..Default::default() }),
+                text(status).size(13).font(MEDIUM).color(INK),
+                lag_pill,
+                drag_pill,
+                romaji_btn,
+                aa,
+                icon_btn(Icon::Glass, if app.pop == Some(Pop::Glass) { INK } else { MUTED }, Message::TogglePop(Pop::Glass)),
+                close,
             ]
-            .spacing(8)
+            .spacing(if micro { 4 } else { 8 })
             .align_y(iced::Alignment::Center),
         )
-        .padding([10, 14])
+        .padding(Padding { top: 8.0, right: side - 4.0, bottom: 4.0, left: side })
         .width(Length::Fill),
     )
     .on_press(Message::Press(Drag::Move))
     .interaction(mouse::Interaction::Grab);
 
-    // transcript
-    let mut col = column![].spacing(10).padding(Padding { top: 4.0, right: 14.0, bottom: 8.0, left: 14.0 });
-    if app.turns.is_empty() && app.partial.values().all(|p| p.is_empty()) {
-        let hint = if !app.connected { "Waiting for the transcriber. Start it with:  uv run lmt" } else if app.engine != "ready" { if app.detail.is_empty() { "The speech model is loading…" } else { app.detail.as_str() } } else { "Press Start, then join your call. Your mic shows as You; other voices are split into Speaker 1, 2, 3…" };
-        col = col.push(text(hint).size(f).color(MUTED));
+    // ── transcript (frozen copy while the reader is scrolled up)
+    let (turns, partial): (&[Turn], &HashMap<String, String>) = match &app.frozen {
+        Some(fz) => (&fz.turns, &fz.partial),
+        None => (&app.turns, &app.partial),
+    };
+    let lh = LineHeight::Relative(1.5);
+    let mut col = column![].spacing(2).padding(Padding { top: 22.0, right: side, bottom: 8.0, left: side });
+    if turns.is_empty() && partial.values().all(|p| p.is_empty()) {
+        let hint = if !app.connected { "Waiting for the transcriber. Start it with:  uv run lmt" } else if app.engine != "ready" { if app.detail.is_empty() { "The speech model is loading…" } else { app.detail.as_str() } } else { "No captions yet. Press Start, then join your call." };
+        col = col.push(text(hint).size(f).line_height(lh).color(MUTED));
     }
-    for t in &app.turns {
-        let mut turn = column![text(app.name(&t.speaker)).size(f * 0.72).color(speaker_color(&t.speaker)), turn_body(t, f)].spacing(1);
-        if app.saved.romaji && !t.romaji.is_empty() {
-            turn = turn.push(text(t.romaji.clone()).size(f * 0.8).color(MUTED));
+    let mut prev: Option<&str> = None;
+    for t in turns {
+        let mut turn = column![].spacing(0);
+        if prev != Some(t.speaker.as_str()) {
+            turn = turn.push(container(speaker_header(app, &t.speaker)).padding(Padding { top: if prev.is_some() { 10.0 } else { 0.0 }, right: 0.0, bottom: 3.0, left: 0.0 }));
         }
-        col = col.push(turn);
+        turn = turn.push(turn_body(t, f));
+        if app.saved.romaji && !t.romaji.is_empty() {
+            turn = turn.push(text(t.romaji.clone()).size(f * 0.8).line_height(lh).color(MUTED));
+        }
+        col = col.push(container(turn).padding(Padding { top: if prev == Some(t.speaker.as_str()) { 6.0 } else { 0.0 }, ..Padding::ZERO }));
+        prev = Some(t.speaker.as_str());
     }
     for ch in ["sys", "mic"] {
-        if let Some(p) = app.partial.get(ch).filter(|p| !p.is_empty()) {
+        if let Some(p) = partial.get(ch).filter(|p| !p.is_empty()) {
             let who = if ch == "mic" { "you".to_string() } else if app.last_sys.is_empty() { "others".into() } else { app.last_sys.clone() };
-            col = col.push(column![text(app.name(&who)).size(f * 0.72).color(speaker_color(&who)), text(p.clone()).size(f).color(Color { a: 0.7, ..INK })].spacing(1));
+            let caret = if app.pulse || !app.recording { "▏" } else { " " };
+            let mut part = column![].spacing(0);
+            if prev != Some(who.as_str()) {
+                part = part.push(container(speaker_header(app, &who)).padding(Padding { top: if prev.is_some() { 10.0 } else { 0.0 }, right: 0.0, bottom: 3.0, left: 0.0 }));
+            }
+            part = part.push(text(format!("{p}{caret}")).size(f).line_height(lh).color(MUTED));
+            col = col.push(container(part).padding(Padding { top: if prev == Some(who.as_str()) { 6.0 } else { 0.0 }, ..Padding::ZERO }));
+            prev = Some("");
         }
     }
-    let body = scrollable(col).anchor_bottom().width(Length::Fill).height(Length::Fill);
+    let body = scrollable(col)
+        .id(SCROLL_ID)
+        .direction(Direction::Vertical(Scrollbar::new().width(4).scroller_width(4).margin(2).anchor(scrollable::Anchor::End)))
+        .on_scroll(|v| Message::Scrolled(v.absolute_offset().y))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(|_, status| {
+            let hot = !matches!(status, scrollable::Status::Active { .. });
+            let rail = scrollable::Rail {
+                background: None,
+                border: Border::default(),
+                scroller: scrollable::Scroller { background: Color::from_rgba(1.0, 1.0, 1.0, if hot { 0.28 } else { 0.0 }).into(), border: Border { radius: 2.0.into(), ..Default::default() } },
+            };
+            scrollable::Style { container: container::Style::default(), vertical_rail: rail, horizontal_rail: rail, gap: None, auto_scroll: scrollable::AutoScroll { background: Color::TRANSPARENT.into(), border: Border::default(), shadow: Default::default(), icon: Color::TRANSPARENT } }
+        });
 
-    // footer
-    let rec = if app.recording {
-        button(text("Stop").size(14)).padding([7, 16]).style(btn_style(Some(Color::from_rgb(0.78, 0.18, 0.21)), Color::WHITE)).on_press(Message::Toggle)
+    // ── footer: Stop | note | Copy, Settings
+    let rec: Element<'_, Message> = if app.recording {
+        button(row![icon(Icon::Stop, 12.0, CRIMSON), text("Stop").size(14).font(MEDIUM)].spacing(8).align_y(iced::Alignment::Center))
+            .padding([7, 16])
+            .style(pill_style(tint(Color::from_rgb8(239, 68, 68), 0.16), CRIMSON))
+            .on_press(Message::Toggle)
+            .into()
     } else {
         let ready = app.connected && app.engine == "ready";
-        let b = button(text("Start").size(14)).padding([7, 16]).style(btn_style(Some(INK), Color::from_rgb(0.07, 0.07, 0.08)));
-        if ready { b.on_press(Message::Toggle) } else { b }
+        let b = button(row![icon(Icon::Play, 12.0, Color::from_rgb(0.07, 0.07, 0.08)), text("Start").size(14).font(MEDIUM)].spacing(8).align_y(iced::Alignment::Center))
+            .padding([7, 16])
+            .style(pill_style(INK, Color::from_rgb(0.07, 0.07, 0.08)));
+        if ready { b.on_press(Message::Toggle).into() } else { b.into() }
     };
-    let note = text(app.note.clone()).size(12).color(Color::from_rgb(0.95, 0.55, 0.55));
+    let copied = app.copied_until.is_some();
+    let note: Element<'_, Message> = if micro || app.note.is_empty() { Space::new().into() } else { text(app.note.clone()).size(12).color(CRIMSON).into() };
     let footer = row![
         rec,
         note,
         Space::new().width(Length::Fill),
-        small_btn("Copy", Message::Copy),
-        small_btn("Settings", Message::Settings),
-        Space::new().width(10),
-        button(text(if app.quit_armed { "Click again to quit" } else { "Quit" }).size(13)).padding([6, 11]).style(btn_style(if app.quit_armed { Some(Color::from_rgb(0.78, 0.18, 0.21)) } else { None }, if app.quit_armed { Color::WHITE } else { Color::from_rgb(0.95, 0.55, 0.55) })).on_press(Message::Quit),
+        ghost_btn(Icon::Copy, if copied { "Copied" } else { "Copy" }, micro, Message::Copy),
+        ghost_btn(Icon::Settings, "Settings", micro, Message::Settings),
     ]
-    .spacing(6)
+    .spacing(4)
     .width(Length::Fill)
     .align_y(iced::Alignment::Center)
-    .padding(Padding { top: 8.0, right: 30.0, bottom: 8.0, left: 12.0 }); // right: keep clear of the resize grip
+    .padding(Padding { top: 6.0, right: 28.0, bottom: 8.0, left: side - 4.0 }); // right: keep clear of the resize grip
 
-    let grip = mouse_area(container(text("◢").size(14).color(Color { a: 0.85, ..MUTED })).padding([0, 4])).on_press(Message::Press(Drag::Resize)).interaction(mouse::Interaction::ResizingDiagonallyDown);
+    let grip = mouse_area(container(icon(Icon::Grip, 16.0, tint(MUTED, 0.75))).padding(Padding { top: 10.0, right: 5.0, bottom: 5.0, left: 10.0 })).on_press(Message::Press(Drag::Resize)).interaction(mouse::Interaction::ResizingDiagonallyDown);
 
     let alpha = app.saved.opacity;
+    let surface = Color::from_rgba(SLATE.0, SLATE.1, SLATE.2, alpha);
     let panel = container(column![header, body, footer]).width(Length::Fill).height(Length::Fill).style(move |_| container::Style {
-        background: Some(Color::from_rgba(0.07, 0.07, 0.08, alpha).into()),
-        border: Border { radius: 14.0.into(), width: 1.0, color: Color::from_rgba(1.0, 1.0, 1.0, 0.12) },
+        background: Some(surface.into()),
+        border: Border { radius: RADIUS.into(), width: 1.0, color: Color::from_rgba(1.0, 1.0, 1.0, 0.10) },
+        // no drop shadow: the layer surface ends at the window edge, so a shadow would paint dark square corners
         ..Default::default()
     });
 
-    iced::widget::stack![panel, container(grip).width(Length::Fill).height(Length::Fill).align_x(iced::alignment::Horizontal::Right).align_y(iced::alignment::Vertical::Bottom)].into()
+    // Soft fade where text scrolls under the header (a gradient cover: layer-shell has no mask).
+    let cover = Color::from_rgba(SLATE.0, SLATE.1, SLATE.2, (alpha * 0.9).min(0.94));
+    let fade = container(Space::new()).width(Length::Fill).height(28).style(move |_| container::Style {
+        background: Some(Background::Gradient(gradient::Linear::new(Radians(std::f32::consts::PI)).add_stop(0.0, cover).add_stop(1.0, Color { a: 0.0, ..cover }).into())),
+        ..Default::default()
+    });
+    let fade_layer = container(column![Space::new().height(40), fade]).width(Length::Fill).height(Length::Fill).padding([0, 1]);
+
+    let mut layers: Vec<Element<'_, Message>> = vec![panel.into(), fade_layer.into()];
+
+    // Jump to live (only while the transcript is held still)
+    if let Some(fz) = &app.frozen {
+        let fresh = app.turns.len().saturating_sub(fz.turns.len());
+        let label = if fresh > 0 { format!("Jump to live  ·  {fresh} new") } else { "Jump to live".to_string() };
+        let pill = button(row![text(label).size(13).font(MEDIUM), icon(Icon::Down, 14.0, INK)].spacing(6).align_y(iced::Alignment::Center))
+            .padding([7, 14])
+            .style(|_, status| {
+                let hover = matches!(status, button::Status::Hovered | button::Status::Pressed);
+                button::Style { background: Some(Color::from_rgb8(if hover { 0x36 } else { 0x2B }, if hover { 0x3A } else { 0x2E }, if hover { 0x46 } else { 0x38 }).into()), text_color: INK, border: Border { radius: 999.0.into(), width: 1.0, color: Color::from_rgba(1.0, 1.0, 1.0, 0.12) }, shadow: iced::Shadow { color: Color::from_rgba(0.0, 0.0, 0.0, 0.4), offset: iced::Vector::new(0.0, 3.0), blur_radius: 10.0 }, ..Default::default() }
+            })
+            .on_press(Message::JumpLive);
+        layers.push(container(pill).width(Length::Fill).height(Length::Fill).align_x(iced::alignment::Horizontal::Center).align_y(iced::alignment::Vertical::Bottom).padding(Padding { top: 0.0, right: 0.0, bottom: if micro { 46.0 } else { 54.0 }, left: 0.0 }).into());
+    }
+
+    // Header popovers: a slider under the button that opened it
+    if let Some(pop) = app.pop {
+        let (label, value, range, step, msg): (&str, String, std::ops::RangeInclusive<f32>, f32, fn(f32) -> Message) = match pop {
+            Pop::Font => ("Text size", format!("{:.0} px", app.saved.font), 11.0..=32.0, 1.0, Message::FontSet),
+            Pop::Glass => ("Opacity", format!("{:.0}%", app.saved.opacity * 100.0), 0.2..=1.0, 0.02, Message::OpacitySet),
+        };
+        let cur = if pop == Pop::Font { app.saved.font } else { app.saved.opacity };
+        let sl = slider(range, cur, msg).step(step).width(150).style(|_, _| slider::Style {
+            rail: slider::Rail { backgrounds: (INK.into(), Color::from_rgba(1.0, 1.0, 1.0, 0.18).into()), width: 4.0, border: Border { radius: 2.0.into(), ..Default::default() } },
+            handle: slider::Handle { shape: slider::HandleShape::Circle { radius: 7.0 }, background: INK.into(), border_width: 0.0, border_color: Color::TRANSPARENT },
+        });
+        let card = container(column![row![text(label).size(12).font(MEDIUM).color(MUTED), Space::new().width(Length::Fill), text(value).size(12).color(INK)], sl].spacing(8))
+            .padding(12)
+            .width(190)
+            .style(|_| container::Style { background: Some(Color::from_rgb8(0x1B, 0x1D, 0x24).into()), border: Border { radius: 12.0.into(), width: 1.0, color: Color::from_rgba(1.0, 1.0, 1.0, 0.12) }, shadow: iced::Shadow { color: Color::from_rgba(0.0, 0.0, 0.0, 0.45), offset: iced::Vector::new(0.0, 6.0), blur_radius: 16.0 }, ..Default::default() });
+        layers.push(container(card).width(Length::Fill).height(Length::Fill).align_x(iced::alignment::Horizontal::Right).padding(Padding { top: 42.0, right: 10.0, bottom: 0.0, left: 0.0 }).into());
+    }
+
+    layers.push(container(grip).width(Length::Fill).height(Length::Fill).align_x(iced::alignment::Horizontal::Right).align_y(iced::alignment::Vertical::Bottom).into());
+    stack(layers).into()
 }
 
 fn style(_: &App, _: &Theme) -> iced::theme::Style {
