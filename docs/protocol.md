@@ -103,6 +103,9 @@ Errors are reported as an `error` message, not by closing the socket.
 | `POST /api/start`, `POST /api/stop`, `POST /api/toggle` | Control without a socket (what the overlay and a hotkey use). Start uses the default microphone and the default speaker monitor |
 | `GET /api/status` | `{"recording", "engine", "error", "whisper": {final_ms, finals, partial_ms, partials, audio_s}}`; `409` with `error` when a start fails |
 | `GET /api/export?fmt=md\|txt\|srt\|json` | The current session as a download |
+| `GET /api/sessions?limit=50` | Saved sessions, newest first: `{"sessions": [{"id", "title", "started_at" (unix, from the local-time folder name), "duration" (s), "segments", "words", "speakers", "languages", "live"}]}`. `live: true` is the session being recorded now |
+| `GET /api/sessions/<id>` | One session as the snapshot above (same shape as `session` in `state`). `id` must look like `2026-12-03_200449`; anything else is a 404 |
+| `GET /api/sessions/<id>/export?fmt=...` | Download a saved session |
 | `GET /` and `/static/...` | The web page |
 
-Sessions are also written as they happen to `~/.local/share/live-meeting-transcriber/sessions/<id>/transcript.jsonl` (one segment per line) with `meta.json` for title and names. There is no HTTP list of past sessions yet (roadmap item 1.5).
+Sessions are also written as they happen to `~/.local/share/live-meeting-transcriber/sessions/<id>/transcript.jsonl` (one segment per line) with `meta.json` for title and names. Older sessions may lack newer segment fields (`lang`, `ruby`); the server fills in defaults, and a half-written last line from a crash is skipped.

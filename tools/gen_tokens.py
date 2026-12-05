@@ -1,0 +1,59 @@
+"""Generate platform token files from design/tokens.json.
+
+    python tools/gen_tokens.py          # rewrite overlay/src/tokens.rs
+    python tools/gen_tokens.py --check  # exit 1 if it is out of date
+
+Only Rust is generated today; Kotlin and Swift targets are added with the Android and iOS projects.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "design" / "tokens.json"
+RUST = ROOT / "overlay" / "src" / "tokens.rs"
+
+
+def rgb(hex_: str) -> tuple[int, int, int]:
+    h = hex_.lstrip("#")
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def rust(tokens: dict) -> str:
+    out = ["// GENERATED from design/tokens.json by tools/gen_tokens.py. Do not edit by hand.",
+           "#![allow(dead_code)]", "use iced::Color;", ""]
+    for name, spec in tokens["color"].items():
+        r, g, b = rgb(spec["value"])
+        out.append(f"pub const {name.upper()}: Color = Color::from_rgb8(0x{r:02X}, 0x{g:02X}, 0x{b:02X});")
+    out.append("")
+    pal = ", ".join("0x%02X%02X%02X" % rgb(c) for c in tokens["speaker_palette"])
+    out.append(f"pub const SPEAKER_PALETTE: [u32; {len(tokens['speaker_palette'])}] = [{pal}];")
+    out.append("")
+    for name, v in tokens["alpha"].items():
+        out.append(f"pub const ALPHA_{name.upper()}: f32 = {float(v)!r};")
+    for name, v in tokens["radius"].items():
+        out.append(f"pub const RADIUS_{name.upper()}: f32 = {float(v)!r};")
+    for name, v in tokens["type"].items():
+        out.append(f"pub const TYPE_{name.upper()}: f32 = {float(v)!r};")
+    out.append("")
+    r, g, b = rgb(tokens["color"]["surface"]["value"])
+    out.append("/// Window surface at the given opacity.")
+    out.append("pub fn surface_at(alpha: f32) -> Color {")
+    out.append(f"    Color::from_rgba8(0x{r:02X}, 0x{g:02X}, 0x{b:02X}, alpha)")
+    out.append("}")
+    return "\n".join(out) + "\n"
+
+
+def main() -> int:
+    text = rust(json.loads(SRC.read_text()))
+    if "--check" in sys.argv:
+        return 0 if RUST.exists() and RUST.read_text() == text else 1
+    RUST.write_text(text)
+    print("wrote", RUST.relative_to(ROOT))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

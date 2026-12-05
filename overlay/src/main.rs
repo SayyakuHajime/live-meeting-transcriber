@@ -1,6 +1,8 @@
 // lmt-overlay: the whole transcriber as one native floating window.
 // Dark slate surface, always on top (Wayland layer-shell), draggable, resizable, with its own Start/Stop.
 // It talks to the Python backend over /ws (live events) and HTTP (/api/toggle).
+mod tokens;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -18,6 +20,7 @@ use iced_layershell::to_layer_message;
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_tungstenite::tungstenite::Message as WsMessage;
+use tokens::*;
 
 const MIN_W: u32 = 300;
 const MIN_H: u32 = 200;
@@ -67,7 +70,7 @@ struct Saved {
 
 impl Default for Saved {
     fn default() -> Self {
-        Saved { left: 120, top: 120, w: 520, h: 400, opacity: 0.94, font: 15.0, romaji: true }
+        Saved { left: 120, top: 120, w: 520, h: 400, opacity: 0.94, font: TYPE_BODY, romaji: true }
     }
 }
 
@@ -319,8 +322,8 @@ impl App {
 fn lang_color(lang: &str) -> Color {
     // Soft enough to read as body text; the brief asks for no saturated blue.
     match lang {
-        "ja" => Color::from_rgb8(0xFC, 0xA5, 0xA5),
-        "en" => Color::from_rgb8(0x93, 0xC5, 0xFD),
+        "ja" => LANG_JA,
+        "en" => LANG_EN,
         _ => INK,
     }
 }
@@ -359,11 +362,10 @@ fn turn_body<'a>(t: &'a Turn, f: f32) -> Element<'a, Message> {
 }
 
 fn speaker_color(key: &str) -> Color {
-    const SYS: [u32; 7] = [0x6fb4ee, 0xb6a0f2, 0xee93b8, 0xd9c473, 0x77cc9f, 0xf0a06e, 0x7fd0d6];
     let hex = match key {
-        "you" => 0x34d399,
-        "others" => 0x60a5fa,
-        k => SYS[(k.split(':').nth(1).and_then(|x| x.parse::<usize>().ok()).unwrap_or(1).max(1) - 1) % SYS.len()],
+        "you" => return SPEAKER_YOU,
+        "others" => return SPEAKER_OTHERS,
+        k => SPEAKER_PALETTE[(k.split(':').nth(1).and_then(|x| x.parse::<usize>().ok()).unwrap_or(1).max(1) - 1) % SPEAKER_PALETTE.len()],
     };
     Color::from_rgb8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
@@ -386,13 +388,8 @@ fn clock(sec: f64) -> String {
     format!("{:02}:{:02}", s / 60, s % 60)
 }
 
-// Design tokens (see docs/ROADMAP.md, section 2).
-const INK: Color = Color::from_rgb(0.953, 0.957, 0.965); // #F3F4F6 finalized text
-const MUTED: Color = Color::from_rgb(0.612, 0.639, 0.686); // #9CA3AF interim text, secondary UI
-const SLATE: (f32, f32, f32) = (16.0 / 255.0, 18.0 / 255.0, 24.0 / 255.0); // rgb(16,18,24) window surface
-const CRIMSON: Color = Color::from_rgb(0.973, 0.443, 0.443); // #F87171 on the tinted Stop pill
+// Colours, radii and alphas come from design/tokens.json (generated into tokens.rs).
 const SCROLL_ID: &str = "transcript";
-const RADIUS: f32 = 16.0;
 
 fn tint(c: Color, a: f32) -> Color {
     Color { a, ..c }
@@ -440,7 +437,7 @@ fn ghost_style(fg: Color) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_, status| {
         let hover = matches!(status, button::Status::Hovered | button::Status::Pressed);
         button::Style {
-            background: Some(Color::from_rgba(1.0, 1.0, 1.0, if hover { 0.10 } else { 0.0 }).into()),
+            background: Some(Color::from_rgba(1.0, 1.0, 1.0, if hover { ALPHA_GHOST_HOVER } else { 0.0 }).into()),
             text_color: if hover { INK } else { fg },
             border: Border { radius: 8.0.into(), ..Default::default() },
             ..Default::default()
@@ -723,19 +720,19 @@ fn view(app: &App) -> Element<'_, Message> {
 
     // ── header: status | drag handle | controls
     let (dot, status) = if !app.connected {
-        (Color::from_rgb(0.97, 0.44, 0.44), "Backend offline".to_string())
+        (STATUS_ERROR, "Backend offline".to_string())
     } else if app.engine == "starting" {
-        (Color::from_rgb(0.95, 0.72, 0.30), if app.detail.is_empty() { "Loading model".to_string() } else { app.detail.clone() })
+        (STATUS_LOADING, if app.detail.is_empty() { "Loading model".to_string() } else { app.detail.clone() })
     } else if app.engine != "ready" {
-        (Color::from_rgb(0.97, 0.44, 0.44), format!("Engine {}", app.engine))
+        (STATUS_ERROR, format!("Engine {}", app.engine))
     } else if app.recording {
-        (Color::from_rgb(0.94, 0.27, 0.27), format!("Live {}", clock(app.elapsed)))
+        (STATUS_LIVE, format!("Live {}", clock(app.elapsed)))
     } else {
-        (Color::from_rgb(0.20, 0.83, 0.60), "Ready".to_string())
+        (STATUS_READY, "Ready".to_string())
     };
     let dot_a = if app.recording && !app.pulse { 0.35 } else { 1.0 };
     let lag_pill: Element<'_, Message> = if app.recording && app.lag >= 0.1 && !micro {
-        container(text(format!("{:.1}s", app.lag)).size(11).color(MUTED)).padding([2, 8]).style(|_| container::Style { background: Some(Color::from_rgba(1.0, 1.0, 1.0, 0.07).into()), border: Border { radius: 999.0.into(), ..Default::default() }, ..Default::default() }).into()
+        container(text(format!("{:.1}s", app.lag)).size(11).color(MUTED)).padding([2, 8]).style(|_| container::Style { background: Some(Color::from_rgba(1.0, 1.0, 1.0, ALPHA_PILL_FILL).into()), border: Border { radius: 999.0.into(), ..Default::default() }, ..Default::default() }).into()
     } else if app.recording && micro {
         text(format!("· {:.1}s", app.lag)).size(11).color(MUTED).into()
     } else {
@@ -744,7 +741,7 @@ fn view(app: &App) -> Element<'_, Message> {
     let drag_pill: Element<'_, Message> = if micro {
         Space::new().width(Length::Fill).into()
     } else {
-        container(container(Space::new()).width(36).height(4).style(|_| container::Style { background: Some(Color::from_rgba(1.0, 1.0, 1.0, 0.22).into()), border: Border { radius: 2.0.into(), ..Default::default() }, ..Default::default() }))
+        container(container(Space::new()).width(36).height(4).style(|_| container::Style { background: Some(Color::from_rgba(1.0, 1.0, 1.0, ALPHA_DRAG_HANDLE).into()), border: Border { radius: 2.0.into(), ..Default::default() }, ..Default::default() }))
             .width(Length::Fill)
             .center_x(Length::Fill)
             .into()
@@ -756,7 +753,7 @@ fn view(app: &App) -> Element<'_, Message> {
     };
     let aa = button(container(text("Aa").size(13).font(MEDIUM)).center_x(Length::Fill).center_y(Length::Fill)).width(28).height(28).padding(0).style(ghost_style(if app.pop == Some(Pop::Font) { INK } else { MUTED })).on_press(Message::TogglePop(Pop::Font));
     let close: Element<'_, Message> = if app.quit_armed {
-        button(text("Quit?").size(12).font(MEDIUM)).padding([5, 10]).style(pill_style(tint(CRIMSON, 0.22), CRIMSON)).on_press(Message::Quit).into()
+        button(text("Quit?").size(12).font(MEDIUM)).padding([5, 10]).style(pill_style(tint(DANGER, 0.22), DANGER)).on_press(Message::Quit).into()
     } else {
         icon_btn(Icon::Close, MUTED, Message::Quit)
     };
@@ -829,27 +826,27 @@ fn view(app: &App) -> Element<'_, Message> {
             let rail = scrollable::Rail {
                 background: None,
                 border: Border::default(),
-                scroller: scrollable::Scroller { background: Color::from_rgba(1.0, 1.0, 1.0, if hot { 0.28 } else { 0.0 }).into(), border: Border { radius: 2.0.into(), ..Default::default() } },
+                scroller: scrollable::Scroller { background: Color::from_rgba(1.0, 1.0, 1.0, if hot { ALPHA_SCROLLER } else { 0.0 }).into(), border: Border { radius: 2.0.into(), ..Default::default() } },
             };
             scrollable::Style { container: container::Style::default(), vertical_rail: rail, horizontal_rail: rail, gap: None, auto_scroll: scrollable::AutoScroll { background: Color::TRANSPARENT.into(), border: Border::default(), shadow: Default::default(), icon: Color::TRANSPARENT } }
         });
 
     // ── footer: Stop | note | Copy, Settings
     let rec: Element<'_, Message> = if app.recording {
-        button(row![icon(Icon::Stop, 12.0, CRIMSON), text("Stop").size(14).font(MEDIUM)].spacing(8).align_y(iced::Alignment::Center))
+        button(row![icon(Icon::Stop, 12.0, DANGER), text("Stop").size(14).font(MEDIUM)].spacing(8).align_y(iced::Alignment::Center))
             .padding([7, 16])
-            .style(pill_style(tint(Color::from_rgb8(239, 68, 68), 0.16), CRIMSON))
+            .style(pill_style(tint(DANGER_TINT, ALPHA_DANGER_TINT), DANGER))
             .on_press(Message::Toggle)
             .into()
     } else {
         let ready = app.connected && app.engine == "ready";
-        let b = button(row![icon(Icon::Play, 12.0, Color::from_rgb(0.07, 0.07, 0.08)), text("Start").size(14).font(MEDIUM)].spacing(8).align_y(iced::Alignment::Center))
+        let b = button(row![icon(Icon::Play, 12.0, INK_ON_LIGHT), text("Start").size(14).font(MEDIUM)].spacing(8).align_y(iced::Alignment::Center))
             .padding([7, 16])
-            .style(pill_style(INK, Color::from_rgb(0.07, 0.07, 0.08)));
+            .style(pill_style(INK, INK_ON_LIGHT));
         if ready { b.on_press(Message::Toggle).into() } else { b.into() }
     };
     let copied = app.copied_until.is_some();
-    let note: Element<'_, Message> = if micro || app.note.is_empty() { Space::new().into() } else { text(app.note.clone()).size(12).color(CRIMSON).into() };
+    let note: Element<'_, Message> = if micro || app.note.is_empty() { Space::new().into() } else { text(app.note.clone()).size(12).color(DANGER).into() };
     let footer = row![
         rec,
         note,
@@ -865,16 +862,16 @@ fn view(app: &App) -> Element<'_, Message> {
     let grip = mouse_area(container(icon(Icon::Grip, 16.0, tint(MUTED, 0.75))).padding(Padding { top: 10.0, right: 5.0, bottom: 5.0, left: 10.0 })).on_press(Message::Press(Drag::Resize)).interaction(mouse::Interaction::ResizingDiagonallyDown);
 
     let alpha = app.saved.opacity;
-    let surface = Color::from_rgba(SLATE.0, SLATE.1, SLATE.2, alpha);
+    let surface = surface_at(alpha);
     let panel = container(column![header, body, footer]).width(Length::Fill).height(Length::Fill).style(move |_| container::Style {
         background: Some(surface.into()),
-        border: Border { radius: RADIUS.into(), width: 1.0, color: Color::from_rgba(1.0, 1.0, 1.0, 0.10) },
+        border: Border { radius: RADIUS_WINDOW.into(), width: 1.0, color: Color::from_rgba(1.0, 1.0, 1.0, ALPHA_HAIRLINE) },
         // no drop shadow: the layer surface ends at the window edge, so a shadow would paint dark square corners
         ..Default::default()
     });
 
     // Soft fade where text scrolls under the header (a gradient cover: layer-shell has no mask).
-    let cover = Color::from_rgba(SLATE.0, SLATE.1, SLATE.2, (alpha * 0.9).min(0.94));
+    let cover = Color { a: (alpha * 0.9).min(0.94), ..SURFACE };
     let fade = container(Space::new()).width(Length::Fill).height(28).style(move |_| container::Style {
         background: Some(Background::Gradient(gradient::Linear::new(Radians(std::f32::consts::PI)).add_stop(0.0, cover).add_stop(1.0, Color { a: 0.0, ..cover }).into())),
         ..Default::default()
@@ -891,7 +888,7 @@ fn view(app: &App) -> Element<'_, Message> {
             .padding([7, 14])
             .style(|_, status| {
                 let hover = matches!(status, button::Status::Hovered | button::Status::Pressed);
-                button::Style { background: Some(Color::from_rgb8(if hover { 0x36 } else { 0x2B }, if hover { 0x3A } else { 0x2E }, if hover { 0x46 } else { 0x38 }).into()), text_color: INK, border: Border { radius: 999.0.into(), width: 1.0, color: Color::from_rgba(1.0, 1.0, 1.0, 0.12) }, shadow: iced::Shadow { color: Color::from_rgba(0.0, 0.0, 0.0, 0.4), offset: iced::Vector::new(0.0, 3.0), blur_radius: 10.0 }, ..Default::default() }
+                button::Style { background: Some(if hover { SURFACE_PILL_HOVER } else { SURFACE_PILL }.into()), text_color: INK, border: Border { radius: 999.0.into(), width: 1.0, color: Color::from_rgba(1.0, 1.0, 1.0, ALPHA_HAIRLINE_STRONG) }, shadow: iced::Shadow { color: Color::from_rgba(0.0, 0.0, 0.0, 0.4), offset: iced::Vector::new(0.0, 3.0), blur_radius: 10.0 }, ..Default::default() }
             })
             .on_press(Message::JumpLive);
         layers.push(container(pill).width(Length::Fill).height(Length::Fill).align_x(iced::alignment::Horizontal::Center).align_y(iced::alignment::Vertical::Bottom).padding(Padding { top: 0.0, right: 0.0, bottom: if micro { 46.0 } else { 54.0 }, left: 0.0 }).into());
@@ -911,7 +908,7 @@ fn view(app: &App) -> Element<'_, Message> {
         let card = container(column![row![text(label).size(12).font(MEDIUM).color(MUTED), Space::new().width(Length::Fill), text(value).size(12).color(INK)], sl].spacing(8))
             .padding(12)
             .width(190)
-            .style(|_| container::Style { background: Some(Color::from_rgb8(0x1B, 0x1D, 0x24).into()), border: Border { radius: 12.0.into(), width: 1.0, color: Color::from_rgba(1.0, 1.0, 1.0, 0.12) }, shadow: iced::Shadow { color: Color::from_rgba(0.0, 0.0, 0.0, 0.45), offset: iced::Vector::new(0.0, 6.0), blur_radius: 16.0 }, ..Default::default() });
+            .style(|_| container::Style { background: Some(SURFACE_RAISED.into()), border: Border { radius: RADIUS_CARD.into(), width: 1.0, color: Color::from_rgba(1.0, 1.0, 1.0, ALPHA_HAIRLINE_STRONG) }, shadow: iced::Shadow { color: Color::from_rgba(0.0, 0.0, 0.0, 0.45), offset: iced::Vector::new(0.0, 6.0), blur_radius: 16.0 }, ..Default::default() });
         layers.push(container(card).width(Length::Fill).height(Length::Fill).align_x(iced::alignment::Horizontal::Right).padding(Padding { top: 42.0, right: 10.0, bottom: 0.0, left: 0.0 }).into());
     }
 

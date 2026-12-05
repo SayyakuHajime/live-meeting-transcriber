@@ -8,11 +8,12 @@ from pathlib import Path
 
 from aiohttp import WSMsgType, web
 
-from . import audio
+from . import audio, sessions
 from .engine import MODELS, Engine, gpu_memory
 from .ambient import PROTOCOL
 from .pipeline import MIX, Demo, Pipeline
 from .refine import Refiner
+from .transcript import Transcript
 
 UI_DIR = Path(__file__).parent / "ui"
 
@@ -158,11 +159,8 @@ class App:
         return web.json_response(self.control_state())
 
     # ---- http -----------------------------------------------------------
-    async def export(self, request: web.Request) -> web.Response:
-        t = self.pipeline.transcript
-        if not t:
-            raise web.HTTPNotFound(text="No transcript yet")
-        fmt = request.query.get("fmt", "md")
+    @staticmethod
+    def _download(t: Transcript, fmt: str) -> web.Response:
         try:
             body, mime = t.export(fmt)
         except ValueError:
@@ -170,6 +168,37 @@ class App:
         safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in t.title.lower()).strip("-") or "transcript"
         return web.Response(text=body, content_type=mime, charset="utf-8",
                             headers={"Content-Disposition": f'attachment; filename="{safe}-{t.session_id}.{fmt}"'})
+
+    async def export(self, request: web.Request) -> web.Response:
+        t = self.pipeline.transcript
+        if not t:
+            raise web.HTTPNotFound(text="No transcript yet")
+        return self._download(t, request.query.get("fmt", "md"))
+
+    # ---- saved sessions --------------------------------------------------
+    def _session(self, request: web.Request) -> Transcript:
+        sid = request.match_info["id"]
+        live = self.pipeline.transcript if self.pipeline.recording else None
+        t = live if (live and live.session_id == sid) else sessions.load(self.pipeline.data_dir, sid)
+        if t is None:
+            raise web.HTTPNotFound(text="No such session")
+        return t
+
+    async def sessions_list(self, request: web.Request) -> web.Response:
+        try:
+            limit = min(max(int(request.query.get("limit", "50")), 1), 500)
+        except ValueError:
+            raise web.HTTPBadRequest(text="limit must be a number")
+        live = self.pipeline.transcript if self.pipeline.recording else None
+        items = await asyncio.get_running_loop().run_in_executor(
+            None, lambda: sessions.list_sessions(self.pipeline.data_dir, limit, live))
+        return web.json_response({"sessions": items})
+
+    async def session_get(self, request: web.Request) -> web.Response:
+        return web.json_response(self._session(request).snapshot())
+
+    async def session_export(self, request: web.Request) -> web.Response:
+        return self._download(self._session(request), request.query.get("fmt", "md"))
 
 
 def build_app(engine: Engine, data_dir: Path, demo: Demo | None = None, language: str = "en-US") -> web.Application:
@@ -196,6 +225,9 @@ def build_app(engine: Engine, data_dir: Path, demo: Demo | None = None, language
 
     app.add_routes([web.get("/", index), web.get("/ws", app_state.ws),
                     web.get("/api/export", app_state.export),
+                    web.get("/api/sessions", app_state.sessions_list),
+                    web.get("/api/sessions/{id}", app_state.session_get),
+                    web.get("/api/sessions/{id}/export", app_state.session_export),
                     web.post("/api/{action:start|stop|toggle|status}", app_state.control),
                     web.get("/api/status", app_state.control),
                     web.static("/static", UI_DIR, show_index=False)])
