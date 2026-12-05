@@ -5,6 +5,7 @@ dependencies {
     implementation(libs.okhttp)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
 }
 tasks.test { useJUnitPlatform() }
 java {
