@@ -36,7 +36,11 @@ class Repository(context: Context) {
         .flatMapLatest { it?.state ?: MutableStateFlow(SessionState()) }
         .stateIn(scope, SharingStarted.Eagerly, SessionState())
 
-    fun connect() { setHost(host.value, force = true) }
+    private var holders = 0
+
+    /** The screen and the notification service both need the link; it stays up while either holds it. */
+    @Synchronized fun acquire() { if (holders++ == 0 || current.value == null) setHost(host.value, force = true) }
+    @Synchronized fun release() { if (holders > 0 && --holders == 0) disconnect() }
 
     fun setHost(value: String, force: Boolean = false) {
         val h = value.trim().ifEmpty { DEFAULT_HOST }

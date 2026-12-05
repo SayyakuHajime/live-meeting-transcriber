@@ -1,6 +1,10 @@
 package lmt.app
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import android.graphics.Color
@@ -20,6 +24,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         val repo = (application as LmtApp).repo
+        askForNotifications()
         setContent {
             val state by repo.state.collectAsState()
             val host by repo.host.collectAsState()
@@ -35,6 +40,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() { super.onStart(); (application as LmtApp).repo.connect() }
-    override fun onStop() { super.onStop(); (application as LmtApp).repo.disconnect() }
+    override fun onStart() { super.onStart(); (application as LmtApp).repo.acquire() }
+    override fun onStop() { super.onStop(); (application as LmtApp).repo.release() }
+
+    /** Android 13+: without this permission the foreground service has no visible notification and no Live Update. */
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) CaptionService.start(this)
+        }.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else CaptionService.start(this)
+    }
 }
