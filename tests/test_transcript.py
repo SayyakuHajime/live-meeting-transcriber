@@ -148,3 +148,12 @@ def test_ruby_puts_furigana_on_kanji_only_and_keeps_okurigana_outside():
 def test_ruby_keeps_spaces_in_mixed_text():
     from lmt.romaji import ruby
     assert "".join(s for s, _ in ruby("2024年 12月 menuju timur")) == "2024年 12月 menuju timur"
+
+
+def test_japanese_speaker_bleed_into_the_mic_is_filtered_as_echo():
+    from lmt.transcript import MIC, SYS
+    t = Transcript("s")
+    words = lambda txt, t0: [{"word": txt, "speaker": 0, "start": t0, "end": t0 + 3}]
+    t.add_final(SYS, "電子処方箋トラブルで使えない", words("電子処方箋トラブルで使えない", 10))
+    assert t.add_final(MIC, "電子処方箋トラブルで使えない", words("電子処方箋トラブルで使えない", 10.2)) == []
+    assert len(t.add_final(MIC, "今日は天気がいいですね", words("今日は天気がいいですね", 11))) == 1

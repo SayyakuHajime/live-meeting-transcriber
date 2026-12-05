@@ -10,7 +10,7 @@ from aiohttp import WSMsgType, web
 
 from . import audio
 from .engine import MODELS, Engine, gpu_memory
-from .pipeline import Demo, Pipeline
+from .pipeline import MIX, Demo, Pipeline
 from .refine import Refiner
 
 UI_DIR = Path(__file__).parent / "ui"
@@ -23,6 +23,7 @@ class App:
         self.pipeline = Pipeline(engine, data_dir, self.broadcast, demo)
         self.pipeline.refiner = Refiner()
         self.devices = audio.list_sources()
+        self.lazy_engine = language == MIX      # mixed mode needs no Nemotron: load it only if another mode is used
 
     async def broadcast(self, msg: dict) -> None:
         data = json.dumps(msg)
@@ -32,11 +33,29 @@ class App:
             except ConnectionError:
                 self.clients.discard(ws)
 
+    def engine_view(self) -> tuple[str, str]:
+        """(status, detail) shown to the windows. In mixed mode "ready" means Whisper is loaded."""
+        if self.language == MIX and self.pipeline.refiner:
+            st = self.pipeline.refiner.status
+            return ({"stopped": "starting", "ready": "ready", "starting": "starting", "error": "error"}[st],
+                    "Loading Whisper (Indonesian + Japanese)" if st != "ready" else "")
+        if self.lazy_engine and self.engine.status == "stopped":
+            return "ready", ""                      # starts on the first Start in a Nemotron mode
+        return self.engine.status, self.engine.detail
+
+    async def _ensure_engine(self, language: str) -> None:
+        if language != MIX and self.engine.status == "stopped":
+            self.lazy_engine = False
+            await self.broadcast({"type": "warn", "message": "Loading the speech engine (about 25 s)"})
+            await self.engine.start()
+            await self.broadcast(self.state())
+
     def state(self) -> dict:
         t = self.pipeline.transcript
+        status, detail = self.engine_view()
         return {
             "type": "state",
-            "engine": {"status": self.engine.status, "error": self.engine.error, "detail": self.engine.detail,
+            "engine": {"status": status, "error": self.engine.error, "detail": detail,
                        "model": self.engine.model_key, "language": self.language,
                        "models": {k: {"label": v["label"], "languages": v["languages"]} for k, v in MODELS.items()}},
             "devices": self.devices, "demo": bool(self.demo), "gpu": gpu_memory(),
@@ -62,6 +81,7 @@ class App:
         try:
             if kind == "start":
                 self.language = msg.get("language", self.language)
+                await self._ensure_engine(self.language)
                 await p.start(mic=msg.get("mic"), sys_src=msg.get("sys"), language=self.language,
                               title=msg.get("title", ""))
             elif kind == "stop":
@@ -88,18 +108,25 @@ class App:
         await self.broadcast(self.state())
 
     async def status_loop(self) -> None:
-        last = None
+        last_engine, last_gpu = None, None
         while True:
             await asyncio.sleep(2)
-            cur = (self.engine.status, json.dumps(gpu_memory()))
-            if cur != last and self.clients:
-                last = cur
+            if not self.clients:
+                continue
+            gpu = await asyncio.get_running_loop().run_in_executor(None, gpu_memory)   # nvidia-smi: not on the loop
+            cur = self.engine_view()
+            if cur != last_engine:                  # engine state changed: send everything
+                last_engine = cur
                 await self.broadcast(self.state())
+            elif gpu != last_gpu:                   # only VRAM moved: a small message, the transcript is not resent
+                await self.broadcast({"type": "gpu", "gpu": gpu})
+            last_gpu = gpu
 
     # ---- control (shared by the WebSocket, HTTP and CLI) ------------------
     async def start_default(self) -> None:
         """Start with the default mic + default speaker monitor (what a hotkey wants)."""
         d = self.devices
+        await self._ensure_engine(self.language)
         await self.pipeline.start(mic=d.get("default_mic") or None, sys_src=d.get("default_monitor") or None,
                                   language=self.language)
 
@@ -111,7 +138,8 @@ class App:
         return self.pipeline.recording
 
     def control_state(self) -> dict:
-        return {"recording": self.pipeline.recording, "engine": self.engine.status, "error": self.engine.error}
+        return {"recording": self.pipeline.recording, "engine": self.engine_view()[0], "error": self.engine.error,
+                "whisper": self.pipeline.refiner.stats if self.pipeline.refiner else None}
 
     async def control(self, request: web.Request) -> web.Response:
         action = request.match_info.get("action", "status")
@@ -153,7 +181,8 @@ def build_app(engine: Engine, data_dir: Path, demo: Demo | None = None, language
 
     async def on_startup(a: web.Application) -> None:
         a["status_task"] = asyncio.create_task(app_state.status_loop())
-        a["engine_task"] = asyncio.create_task(engine.start())
+        if not app_state.lazy_engine:
+            a["engine_task"] = asyncio.create_task(engine.start())
         if app_state.language == "mix" and app_state.pipeline.refiner:      # load Whisper while the engine loads
             a["refiner_task"] = asyncio.create_task(app_state.pipeline.refiner.ensure())
 

@@ -42,6 +42,7 @@ class UtteranceCutter:
         if len(self.buf) < BYTES_PER_SEC // 4:
             return [], None
         audio = np.frombuffer(bytes(self.buf), dtype=np.int16).astype(np.float32) / 32768.0
+        pad = int(0.1 * RATE)               # the VAD pads span ends by this much; real silence is shorter by it
         spans = get_speech_timestamps(audio, VadOptions(
             min_silence_duration_ms=int(self.silence * 1000), speech_pad_ms=100,
             min_speech_duration_ms=int(self.min_speech * 1000), max_speech_duration_s=self.max_utterance))
@@ -50,7 +51,7 @@ class UtteranceCutter:
         consumed = 0
         for i, sp in enumerate(spans):
             a, b = int(sp["start"]), int(sp["end"])
-            closed = total - b >= self.silence * RATE or i < len(spans) - 1
+            closed = total - (b - pad) >= self.silence * RATE or i < len(spans) - 1
             if closed:
                 done.append((self.base + a / RATE, self.base + b / RATE, bytes(self.buf[a * 2: b * 2])))
                 consumed = b
@@ -82,6 +83,7 @@ class WhisperStream:
         self.lag = 0.0
         self.error: str | None = None
         self._lang: str | None = None
+        self._partial_cost = 0.0
         self._closing = False
         self._task: asyncio.Task | None = None
 
@@ -99,10 +101,13 @@ class WhisperStream:
             except asyncio.TimeoutError:
                 self._task.cancel()
 
-    async def _read(self, pcm: bytes) -> list[dict]:
+    async def _read(self, pcm: bytes, partial: bool = False) -> list[dict] | None:
+        """Pieces for `pcm`; None when a partial was skipped because the GPU was busy."""
         t0 = time.monotonic()
-        pieces = await self.refiner.transcribe(pcm, self._lang)
+        pieces = await (self.refiner.partial(pcm, self._lang) if partial else self.refiner.transcribe(pcm, self._lang))
         if pieces is None:
+            if partial:
+                return None
             self.error = self.refiner.error or "whisper failed"
             return []
         self.error = None
@@ -119,26 +124,35 @@ class WhisperStream:
             await self.on_final(p["text"], [{"word": p["text"], "speaker": None, "start": a, "end": max(b, a),
                                              "lang": p["lang"]}])
 
+    def _interval(self) -> float:
+        """Seconds between live partials: at least `partial_every`, and long enough that partials use at most
+        about a third of the GPU (they cost as much as finals but only matter while someone is mid-sentence)."""
+        return min(max(self.partial_every, 3.0 * self._partial_cost), 4.0)
+
     async def _run(self) -> None:
-        loop = asyncio.get_running_loop()
         last_partial, shown = 0.0, False
         while True:
             closing = self._closing
             if closing:
                 finished, tail = self.cutter.flush(), None
             else:
-                finished, tail = await loop.run_in_executor(None, self.cutter.poll)
+                finished, tail = self.cutter.poll()      # ~4 ms for 10 s of audio; inline, so add() never races it
             for start, end, pcm in finished:
                 await self._emit(start, end, pcm)
                 shown = False
             if closing:
                 return
             now = time.monotonic()
-            if tail and len(tail[1]) >= BYTES_PER_SEC and now - last_partial >= self.partial_every:
-                last_partial = now
-                if (text := " ".join(p["text"] for p in await self._read(tail[1]))):
-                    await self.on_partial(text)
-                    shown = True
+            if tail and len(tail[1]) >= BYTES_PER_SEC and now - last_partial >= self._interval():
+                t0 = time.monotonic()
+                pieces = await self._read(tail[1], partial=True)
+                if pieces is not None:          # None = GPU busy: try again on the next tick
+                    last_partial = time.monotonic()
+                    cost = last_partial - t0
+                    self._partial_cost = cost if not self._partial_cost else 0.7 * self._partial_cost + 0.3 * cost
+                    if text := " ".join(p["text"] for p in pieces):
+                        await self.on_partial(text)
+                        shown = True
             elif tail is None and shown:
                 await self.on_partial("")
                 shown = False

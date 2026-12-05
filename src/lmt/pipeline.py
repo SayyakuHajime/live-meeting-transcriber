@@ -40,6 +40,8 @@ class Pipeline:
         self._tasks: list[asyncio.Task] = []
         self._pending: set[asyncio.Task] = set()   # mic finals held back for the echo check
         self._flush = asyncio.Event()
+        self._warned: dict[str, str] = {}
+        self._sys_voice = -1e9               # monotonic time the system channel last carried speech
 
     # ---- lifecycle ------------------------------------------------------
     async def start(self, *, mic: str | None, sys_src: str | None, language: str, title: str = "") -> None:
@@ -95,6 +97,8 @@ class Pipeline:
             await asyncio.wait_for(asyncio.gather(*self._tasks, return_exceptions=True), 5)
             await asyncio.wait_for(
                 asyncio.gather(*(s.close() for s in self._streams.values()), return_exceptions=True), 30)
+            if self._pending:                      # closing the streams can emit one last mic final
+                await asyncio.wait_for(asyncio.gather(*self._pending, return_exceptions=True), 5)
         except asyncio.TimeoutError:
             pass  # never leave the UI stuck in "recording"
         finally:
@@ -110,6 +114,8 @@ class Pipeline:
             async for chunk in src:
                 stream.feed(chunk)
                 self.levels[ch] = audio.rms_level(chunk)
+                if ch == SYS and self.levels[ch] > 0.05:
+                    self._sys_voice = time.monotonic()
         except asyncio.CancelledError:
             raise
         except Exception as e:  # capture died (device unplugged, parec missing)
@@ -127,6 +133,7 @@ class Pipeline:
     # Mic finals wait this long so the system channel's matching text can arrive first;
     # otherwise speaker bleed is committed as "You" before the echo check can see it.
     echo_delay = 2.5
+    echo_window = 4.0     # only hold a mic final if the system channel spoke within this many seconds
 
     def _final(self, ch: str):
         async def commit(text: str, words: list[dict]) -> None:
@@ -138,7 +145,9 @@ class Pipeline:
                                       "speakers": self.transcript.speaker_summary()})
 
         async def cb(text: str, words: list[dict]) -> None:
-            if ch == MIC and SYS in self._streams and self.echo_delay > 0:
+            # Speaker bleed only exists while the meeting is talking: with a quiet system channel, commit at once.
+            if ch == MIC and SYS in self._streams and self.echo_delay > 0 \
+                    and time.monotonic() - self._sys_voice < self.echo_window:
                 task = asyncio.create_task(self._later(self.echo_delay, commit(text, words)))
                 self._pending.add(task)
                 task.add_done_callback(self._pending.discard)
@@ -160,6 +169,8 @@ class Pipeline:
                                   "sys": round(self.levels[SYS], 3), "lag": round(lag, 2),
                                   "elapsed": round(time.monotonic() - self.started_at, 1)})
             for ch, s in self._streams.items():
-                if s.error:
-                    await self.broadcast({"type": "warn", "message": f"{ch}: {s.error}"})
-            await asyncio.sleep(0.1)
+                msg = f"{ch}: {s.error}" if s.error else ""
+                if msg and msg != self._warned.get(ch):          # once per distinct error, not 10x a second
+                    await self.broadcast({"type": "warn", "message": msg})
+                self._warned[ch] = msg
+            await asyncio.sleep(0.2)

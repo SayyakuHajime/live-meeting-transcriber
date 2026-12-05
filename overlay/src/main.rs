@@ -321,6 +321,9 @@ fn turn_body<'a>(t: &'a Turn, f: f32) -> Element<'a, Message> {
                 cells.push(cell(String::new(), w.to_string(), c));
             }
         } else {
+            if r.text.starts_with(' ') {
+                cells.push(cell(String::new(), " ".to_string(), c));     // the space between the previous run and this one
+            }
             for (surf, rd) in &r.ruby {
                 cells.push(cell(rd.clone(), surf.clone(), c));
             }

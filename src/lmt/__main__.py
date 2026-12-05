@@ -77,6 +77,8 @@ def main() -> None:
     p.add_argument("--data-dir", help="where sessions are saved")
     a = p.parse_args()
 
+    if a.lang == "mix":
+        a.model = "multi"            # the Settings page lists the mixed option under the multilingual model
     demo = Demo(a.demo, a.demo_speed, a.demo_start, a.demo_seconds) if a.demo else None
     engine = Engine(a.engine_port, a.model, a.engine_url)
     from pathlib import Path

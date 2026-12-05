@@ -42,6 +42,20 @@ def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9' ]+", "", s.lower()).strip()
 
 
+_ECHO_TOKEN = re.compile(r"[a-z0-9']+|[\u3040-\u30ff\u3400-\u9fff]+")
+
+
+def echo_tokens(s: str) -> list[str]:
+    """Words for the echo check: Latin words as they are, Japanese as character pairs (it has no spaces)."""
+    out: list[str] = []
+    for tok in _ECHO_TOKEN.findall(s.lower()):
+        if _CJK.match(tok[0]):
+            out += [tok[i:i + 2] for i in range(max(len(tok) - 1, 1))]
+        else:
+            out.append(tok)
+    return out
+
+
 def split_by_speaker(text: str, words: list[dict]) -> list[tuple[int | None, str, float, float]]:
     """Split one final into runs of consecutive same-speaker words.
 
@@ -126,13 +140,13 @@ class Transcript:
         """
         if seg.channel != MIC:
             return False
-        mine = _norm(seg.text).split()
+        mine = echo_tokens(seg.text)
         if len(mine) < 3:
             return False
         pool: dict[str, int] = {}
         for o in self.segments:
             if o.channel == SYS and o.end >= seg.start - window and o.start <= seg.end + window:
-                for w in _norm(o.text).split():
+                for w in echo_tokens(o.text):
                     pool[w] = pool.get(w, 0) + 1
         hit = 0
         for w in mine:

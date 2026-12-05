@@ -71,6 +71,7 @@ function onMessage(m) {
       S.partial = { mic: "", sys: "" };
       if (m.recording) { S.follow = true; S.elapsed = 0; }
       renderAll(); break;
+    case "gpu": S.gpu = m.gpu; renderPanel(); break;
     case "partial": S.partial[m.channel] = m.text; scheduleRender(); break;
     case "final":
       for (const s of m.segments) { S.segments.push(s); }
