@@ -1,6 +1,6 @@
 # App icon
 
-Chosen: **b_wave**, a waveform that turns into caption lines, with the centre bar red as the "live" mark.
+Chosen: **furigana crown**, a simplified 文 with three reading dots above it, the right one red (live). It came from a second round with Gemini 4 Neon (five concepts, `design/icon/neon-round2.md`); my own first pick, the waveform `b_wave` below, was dropped because it looked like a generic equalizer.
 
 | Concept | Verdict |
 |---|---|
@@ -9,6 +9,8 @@ Chosen: **b_wave**, a waveform that turns into caption lines, with the centre ba
 | `c_frame` video frame with a subtitle pill | reads as a bank card at small sizes |
 | `d_pair` two overlapping bubbles | generic chat icon, no link to audio |
 
-Checked: circle and squircle masks, the one-colour themed-icon layer, and the 24 px notification glyph magnified 8x. At 24 px five thin bars merged into mush, so the notification icon has its own geometry (four wider bars and one line); the launcher icon keeps five bars.
+Checked: circle and squircle masks, the one-colour themed-icon layer, and the 24 px notification glyph magnified 8x. 
+
+Notification glyph: the same shape on a 24 dp canvas with slightly larger dots; checked on the API 35 emulator (launcher icon, status/notification shade).
 
 `python tools/gen_icons.py` produces every file from one geometry and the colours in `tokens.json`: Android adaptive icon (foreground, monochrome, background), `ic_stat_caption`, `packaging/icon.svg/png`, `design/icon/icon.svg` and `icon-512.png`. A test fails if they are out of date. `make_variants.py` and `variants/` are the exploration record only.
