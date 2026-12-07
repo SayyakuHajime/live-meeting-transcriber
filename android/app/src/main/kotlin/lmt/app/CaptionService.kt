@@ -98,7 +98,7 @@ class CaptionService : Service() {
     private fun build(ui: Ui): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         val b = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.ic_stat_caption)
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

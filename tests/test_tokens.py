@@ -24,3 +24,11 @@ def test_every_colour_is_a_valid_hex():
     for name, spec in t["color"].items():
         assert len(spec["value"]) == 7 and gen.rgb(spec["value"]), name
     assert all(len(c) == 7 for c in t["speaker_palette"])
+
+
+def test_generated_icons_are_up_to_date(monkeypatch):
+    spec = importlib.util.spec_from_file_location("gen_icons", ROOT / "tools" / "gen_icons.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(sys, "argv", ["gen_icons.py", "--check"])
+    assert mod.main() == 0, "icon geometry or tokens changed: run `python tools/gen_icons.py`"
