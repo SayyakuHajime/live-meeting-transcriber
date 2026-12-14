@@ -50,6 +50,7 @@ class CaptionService : Service() {
             ACTION_STOP_RECORDING -> repo.control(false)
             ACTION_QUIT -> { stopSelf(); return START_NOT_STICKY }
         }
+        if (repo.pairing.value == null) { stopSelf(); return START_NOT_STICKY }       // nothing to follow
         if (job == null) {
             promote(Ui(Connection.Connecting, false, "", 0L))
             repo.acquire()
@@ -62,7 +63,11 @@ class CaptionService : Service() {
         // Ambient surfaces have a refresh budget: show finished sentences only (never the 10 Hz partials), at most one
         // update every 2 s, but react at once when recording starts or stops or the link drops.
         var prev: Ui? = null
+        var sawRecording = false
         repo.state.map { Ui.of(it, startedAtMillis(it)) }.distinctUntilChanged().conflate().collect { ui ->
+            // The meeting is over (or the pairing is gone): the notification has nothing left to say.
+            if (ui.recording) sawRecording = true
+            if ((sawRecording && !ui.recording) || ui.connection == Connection.Unauthorized) { stopSelf(); return@collect }
             promote(ui)
             val sameKind = prev?.let { it.recording == ui.recording && it.connection == ui.connection } == true
             prev = ui

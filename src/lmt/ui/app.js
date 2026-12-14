@@ -326,3 +326,28 @@ function toast(msg, isErr, key) {
 }
 
 paintIcons(); renderChrome(); connect();
+
+// ───────── Pair phone ─────────
+const pairState = { timer: null };
+async function loadDevices() {
+  try {
+    const { devices } = await (await fetch("/api/devices")).json();
+    const ul = $("#pair-devices");
+    ul.innerHTML = devices.map((d) => `<li class="pair-dev"><span>${esc(d.name)} <small>last seen ${new Date(d.last_seen * 1000).toLocaleString()}</small></span>
+      <button class="btn" data-revoke="${esc(d.id)}" type="button">Revoke</button></li>`).join("");
+    ul.querySelectorAll("[data-revoke]").forEach((b) => { b.onclick = async () => { await fetch("/api/devices/" + b.dataset.revoke, { method: "DELETE" }); loadDevices(); }; });
+  } catch { /* offline: the connection chip already says so */ }
+}
+$("#btn-pair").onclick = async () => {
+  try {
+    const r = await (await fetch("/api/pair/new", { method: "POST" })).json();
+    $("#pair-code").textContent = r.code;
+    $("#pair-qr").hidden = !r.lan;
+    if (r.lan) $("#pair-qr").src = "/api/pair/qr.svg?code=" + encodeURIComponent(r.code) + "&t=" + Date.now();
+    $("#pair-meta").textContent = (r.urls.length ? "Address: " + r.urls.join(", ") + ". " : "") + (r.warning || "");
+    $("#pair-box").hidden = false;
+    clearTimeout(pairState.timer);
+    pairState.timer = setTimeout(() => { $("#pair-box").hidden = true; }, r.expires_in * 1000);
+  } catch { toast("Could not create a pairing code", true, "pair"); }
+};
+$("#btn-panel").addEventListener("click", () => { if (!$("#panel").hidden) loadDevices(); });

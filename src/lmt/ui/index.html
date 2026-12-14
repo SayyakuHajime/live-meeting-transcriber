@@ -89,6 +89,18 @@
         </div>
         <p class="hint">Indonesian is not supported by these models.</p>
       </section>
+
+      <section id="pair">
+        <h3>Pair phone</h3>
+        <button class="btn" id="btn-pair" type="button">Show pairing code</button>
+        <div class="pair-box" id="pair-box" hidden>
+          <div class="pair-code mono" id="pair-code" aria-live="polite"></div>
+          <img class="pair-qr" id="pair-qr" alt="QR code to pair a phone" width="180" height="180">
+          <p class="hint" id="pair-meta"></p>
+        </div>
+        <ul class="speakers" id="pair-devices"></ul>
+        <p class="hint" id="pair-hint">Start the app with <code>lmt --lan</code>, open the phone app and scan the code or type it. Prefer Tailscale; on other networks the connection is not encrypted.</p>
+      </section>
     </div>
   </aside>
 

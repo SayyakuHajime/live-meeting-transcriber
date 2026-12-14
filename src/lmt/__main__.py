@@ -9,6 +9,7 @@ import webbrowser
 from aiohttp import web
 
 from .engine import Engine
+from .pairing import lan_warning, resolve_lan
 from .pipeline import Demo
 from .server import build_app, default_data_dir
 
@@ -29,6 +30,33 @@ def _control(action: str, port: int) -> int:
         return 2
     print("recording" if body.get("recording") else "stopped", f"(engine: {body.get('engine')})" + (f" - {body['error']}" if body.get("error") else ""))
     return 0 if not body.get("error") else 1
+
+
+def _pair(port: int) -> int:
+    """`lmt pair [--port N]`: ask the running app for a pairing code and show it (with a QR) in the terminal."""
+    import json
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/pair/new", method="POST", data=b"")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            body = json.load(r)
+    except (urllib.error.URLError, OSError):
+        print("Live Meeting Transcriber is not running. Start it with `lmt --lan` first.")
+        return 2
+    print(f"Pairing code: {body['code']}   (valid {body['expires_in']} s, one use)")
+    print(f"Computer:     {body['name']}")
+    for url in body["urls"] or ["(none: restart the app with --lan)"]:
+        print(f"Address:      {url}")
+    if body.get("warning"):
+        print(body["warning"])
+    if body["urls"]:
+        try:
+            import segno
+            segno.make(body["uri"], error="m").terminal(compact=True)
+        except ImportError:
+            pass
+    return 0 if body["urls"] else 1
 
 
 def _already_running(port: int) -> bool:
@@ -60,6 +88,9 @@ def main() -> None:
     if len(sys.argv) > 1 and sys.argv[1] in ("toggle", "start", "stop", "status"):
         port = int(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[2] == "--port" else 8700
         raise SystemExit(_control(sys.argv[1], port))
+    if len(sys.argv) > 1 and sys.argv[1] == "pair":
+        port = int(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[2] == "--port" else 8700
+        raise SystemExit(_pair(port))
     p = argparse.ArgumentParser(prog="lmt", description="Live meeting transcriber (local)")
     p.add_argument("--port", type=int, default=8700, help="UI port (default 8700)")
     p.add_argument("--engine-port", type=int, default=8089)
@@ -74,6 +105,9 @@ def main() -> None:
     p.add_argument("--open", action="store_true", help="open the UI in your browser")
     p.add_argument("--overlay", action="store_true", help="also launch the native floating window (overlay/target/release/lmt-overlay)")
     p.add_argument("--window", action="store_true", help="open as a small standalone app window (Chromium --app)")
+    p.add_argument("--lan", action="store_true",
+                   help="let paired phones connect: binds the Tailscale address if there is one, else every interface (plain HTTP, see docs/protocol.md)")
+    p.add_argument("--bind", metavar="ADDR", help="with --lan: bind this address instead of choosing one")
     p.add_argument("--data-dir", help="where sessions are saved")
     a = p.parse_args()
 
@@ -82,7 +116,10 @@ def main() -> None:
     demo = Demo(a.demo, a.demo_speed, a.demo_start, a.demo_seconds) if a.demo else None
     engine = Engine(a.engine_port, a.model, a.engine_url)
     from pathlib import Path
-    app = build_app(engine, Path(a.data_dir) if a.data_dir else default_data_dir(), demo, a.lang or ("en-US"))
+    lan = resolve_lan(a.bind, a.port) if a.lan else None
+    if a.bind and not a.lan:
+        p.error("--bind needs --lan")
+    app = build_app(engine, Path(a.data_dir) if a.data_dir else default_data_dir(), demo, a.lang or ("en-US"), lan)
     if a.overlay:
         exe = _overlay_exe()
         if not exe:
@@ -126,7 +163,13 @@ def main() -> None:
             webbrowser.open(f"http://127.0.0.1:{a.port}")
         app.on_startup.append(_open)
     print(f"UI: http://127.0.0.1:{a.port}  (engine loading in the background)")
-    web.run_app(app, host="127.0.0.1", port=a.port, print=None)
+    if lan:
+        for url in lan.urls:
+            print(f"Phones: {url}   (pair with `lmt pair` or Settings > Pair phone)")
+        if lan_warning(lan):
+            print(lan_warning(lan))
+    hosts = ["127.0.0.1"] + ([lan.bind] if lan and lan.bind not in ("127.0.0.1", "0.0.0.0") else [])
+    web.run_app(app, host="0.0.0.0" if lan and lan.bind == "0.0.0.0" else hosts, port=a.port, print=None)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ from pathlib import Path
 from aiohttp import WSMsgType, web
 
 from . import audio, security, sessions
+from .pairing import Lan, Pairing
 from .engine import MODELS, Engine, gpu_memory
 from .ambient import PROTOCOL
 
@@ -22,8 +23,9 @@ UI_DIR = Path(__file__).parent / "ui"
 
 
 class App:
-    def __init__(self, engine: Engine, data_dir: Path, demo: Demo | None, language: str = "en-US"):
+    def __init__(self, engine: Engine, data_dir: Path, demo: Demo | None, language: str = "en-US", pairing: Pairing | None = None):
         self.engine, self.demo, self.language = engine, demo, language
+        self.pairing = pairing
         self.clients: set[web.WebSocketResponse] = set()
         self.pipeline = Pipeline(engine, data_dir, self.broadcast, demo)
         self.pipeline.refiner = Refiner()
@@ -83,6 +85,9 @@ class App:
         ws = web.WebSocketResponse(heartbeat=20, max_msg_size=64 * 1024)     # control messages are tiny
         await ws.prepare(request)
         self.clients.add(ws)
+        device_id = request.get("device_id", "")
+        if self.pairing:
+            self.pairing.track(device_id, ws)
         await ws.send_str(json.dumps(self.state()))
         try:
             async for m in ws:
@@ -97,6 +102,8 @@ class App:
                     await self.handle(msg)
         finally:
             self.clients.discard(ws)
+            if self.pairing:
+                self.pairing.untrack(device_id, ws)
         return ws
 
     @staticmethod
@@ -237,11 +244,17 @@ class App:
         return self._download(await self._session(request), request.query.get("fmt", "md"))
 
 
-def build_app(engine: Engine, data_dir: Path, demo: Demo | None = None, language: str = "en-US") -> web.Application:
-    app_state = App(engine, data_dir, demo, language)
+def build_app(engine: Engine, data_dir: Path, demo: Demo | None = None, language: str = "en-US",
+              lan: Lan | None = None) -> web.Application:
+    """`lan` (from --lan) lets phones reach the server; they still need a paired device token."""
+    security.private_mkdir(data_dir)
+    pairing = Pairing(data_dir, lan)
+    app_state = App(engine, data_dir, demo, language, pairing)
     security.harden_data_dir(data_dir)
-    app = web.Application(middlewares=[security.guard()])
+    names = security.allowed_names() | (lan.host_names if lan else set())
+    app = web.Application(middlewares=[security.guard(names, auth=pairing.store)])
     app["state"] = app_state
+    app["pairing"] = pairing
 
     async def index(_: web.Request) -> web.FileResponse:
         return web.FileResponse(UI_DIR / "index.html", headers={"Cache-Control": "no-store"})
@@ -270,6 +283,7 @@ def build_app(engine: Engine, data_dir: Path, demo: Demo | None = None, language
                     web.get("/api/sessions/{id}/export", app_state.session_export),
                     web.post("/api/{action:start|stop|toggle|status}", app_state.control),
                     web.get("/api/status", app_state.control),
+                    *pairing.routes(),
                     web.static("/static", UI_DIR, show_index=False)])
     async def on_shutdown(a: web.Application) -> None:
         # Connected pages/windows would otherwise keep shutdown waiting for their heartbeat to time out (~25 s),

@@ -69,4 +69,37 @@ class CaptionClientTest {
         c.until("offline") { it.connection == Connection.Disconnected }
         c.disconnect()
     }
+
+    @Test fun sendsTheBearerTokenOnTheHandshake() = runBlocking {
+        server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) { webSocket.send(state(false)) }
+        }))
+        val c = CaptionClient(server.url("/ws").toString().replace("http", "ws"), scope, token = "tok-123")
+        c.connect()
+        c.until("connected") { it.connection == Connection.Connected }
+        assertEquals("Bearer tok-123", server.takeRequest().getHeader("Authorization"))
+        c.disconnect()
+    }
+
+    @Test fun noTokenMeansNoAuthorizationHeader() = runBlocking {
+        server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) { webSocket.send(state(false)) }
+        }))
+        val c = CaptionClient(server.url("/ws").toString().replace("http", "ws"), scope)
+        c.connect()
+        c.until("connected") { it.connection == Connection.Connected }
+        assertEquals(null, server.takeRequest().getHeader("Authorization"))
+        c.disconnect()
+    }
+
+    @Test fun a401OnTheHandshakeMeansUnauthorizedAndStopsRetrying() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"revoked"}"""))
+        val c = CaptionClient(server.url("/ws").toString().replace("http", "ws"), scope, token = "old")
+        c.connect()
+        c.until("unauthorized") { it.connection == Connection.Unauthorized }
+        delay(1_600)                                   // longer than the first backoff step: a retry would show up here
+        assertEquals(1, server.requestCount)
+        assertEquals(Connection.Unauthorized, c.state.value.connection)
+        c.disconnect()
+    }
 }

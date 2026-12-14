@@ -4,7 +4,7 @@ import lmt.protocol.Segment
 import lmt.protocol.ServerMessage
 import lmt.protocol.Speaker
 
-enum class Connection { Connecting, Connected, Disconnected }
+enum class Connection { Connecting, Connected, Disconnected, Unauthorized }
 
 /** A run of consecutive segments from one speaker, close enough in time to read as one paragraph. */
 data class Paragraph(val speaker: String, val channel: String, val segments: List<Segment>) {
@@ -15,6 +15,8 @@ data class SessionState(
     val connection: Connection = Connection.Connecting,
     val protocolTooNew: Boolean = false,
     val engineStatus: String = "",
+    /** `en-US`, `ja-JP`, `auto` or `mix`, as the engine reports it. */
+    val language: String = "",
     val recording: Boolean = false,
     val title: String = "",
     val segments: List<Segment> = emptyList(),
@@ -48,7 +50,7 @@ data class SessionState(
 fun SessionState.reduce(m: ServerMessage): SessionState = when (m) {
     is ServerMessage.State -> if (m.protocol > lmt.protocol.SUPPORTED_PROTOCOL) copy(protocolTooNew = true) else
         copy(
-            protocolTooNew = false, engineStatus = m.engine.status, recording = m.recording,
+            protocolTooNew = false, engineStatus = m.engine.status, language = m.engine.language, recording = m.recording,
             title = m.session?.title ?: "", segments = m.session?.segments ?: emptyList(),
             names = namesOf(m.session?.names, m.session?.speakers),
             partial = if (m.recording) partial else emptyMap(),

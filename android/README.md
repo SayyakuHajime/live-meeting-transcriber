@@ -1,12 +1,12 @@
-# Android app (spike)
+# Android app
 
 Kotlin + Jetpack Compose viewer for the Live Meeting Transcriber backend. Decision record: `docs/ROADMAP.md` D1.
 
 | Module | What it is | Tests |
 |---|---|---|
 | `core:protocol` | Message types, tolerant parser, commands (pure Kotlin, no Android) | parses the recorded `protocol/fixtures/v1_replay.jsonl` |
-| `core:session` | Pure reducer (`SessionState`), paragraph grouping, furigana runs, OkHttp client with backoff | reducer, ruby, backoff |
-| `app` | Compose viewer, foreground service with the ongoing notification, generated `Tokens.kt` | built and run on the emulator |
+| `core:session` | Pure reducer (`SessionState`), paragraph grouping, furigana runs, OkHttp socket client with backoff and bearer token (401 stops retries), HTTP `Api` (pair, sessions, start/stop), `HomeStatus` | reducer, ruby, backoff, bearer header, 401, pairing calls, home states |
+| `app` | Home, pairing (QR via Google code scanner, typed code, `lmt://pair` deep link), live viewer, settings, foreground service with the ongoing notification, encrypted token store, generated `Tokens.kt` | built and run on the emulator against a fake backend that implements the pairing contract |
 
 ## Run
 

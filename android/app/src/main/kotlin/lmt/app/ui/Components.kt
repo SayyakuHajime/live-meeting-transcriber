@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -92,6 +93,52 @@ fun SpeakerHeader(name: String, color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 fun StatusDot(color: Color) = Box(Modifier.size(8.dp).background(color, CircleShape))
+
+/** Full-width primary action: light fill on the dark surface, the same language as the Start pill but easier to hit. */
+@Composable
+fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Box(
+        modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(50))
+            .background(if (enabled) Tokens.ink else Tokens.ink.copy(alpha = 0.14f))
+            .then(if (enabled) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = if (enabled) Tokens.inkOnLight else Tokens.muted, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+}
+
+@Composable
+fun SecondaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, danger: Boolean = false) {
+    Box(
+        modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).border(1.dp, hairline().copy(alpha = 0.22f), RoundedCornerShape(50))
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = if (danger) Tokens.danger else Tokens.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+}
+
+@Composable
+fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Tokens.surfaceRaised)
+            .border(1.dp, hairline(), RoundedCornerShape(20.dp)).padding(20.dp),
+    ) { content() }
+}
+
+@Composable
+fun Chip(text: String, modifier: Modifier = Modifier) {
+    Box(modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = Tokens.alphaPillFill)).padding(horizontal = 10.dp, vertical = 5.dp)) {
+        Text(text, color = Tokens.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+fun Step(n: Int, text: String) {
+    Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+        Box(Modifier.size(26.dp).background(Color.White.copy(alpha = 0.09f), CircleShape), contentAlignment = Alignment.Center) {
+            Text("$n", color = Tokens.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(text, color = Tokens.ink, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 2.dp))
+    }
+}
 
 @Composable
 fun Column16(content: @Composable () -> Unit) = Column(Modifier.padding(horizontal = 16.dp)) { content() }

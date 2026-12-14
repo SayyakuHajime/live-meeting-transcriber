@@ -36,6 +36,8 @@ interface CaptionSource {
 class CaptionClient(
     private val url: String,
     private val scope: CoroutineScope,
+    /** Sent as `Authorization: Bearer` on the WebSocket handshake; null for a loopback/dev server. */
+    private val token: String? = null,
     private val http: OkHttpClient = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).pingInterval(20, TimeUnit.SECONDS).build(),
 ) : CaptionSource {
     private val _state = MutableStateFlow(SessionState())
@@ -44,15 +46,19 @@ class CaptionClient(
     override val ambient: Flow<ServerMessage.Ambient> = ambientFlow
 
     @Volatile private var socket: WebSocket? = null
+    /** The server answered 401/403 to the handshake: the token is revoked, retrying cannot help. */
+    @Volatile private var rejected = false
     private var job: Job? = null
 
     override fun connect() {
         if (job?.isActive == true) return
+        rejected = false
         job = scope.launch {
             var attempt = 0
             while (isActive) {
                 _state.update { it.copy(connection = Connection.Connecting) }
                 val opened = runOnce()
+                if (rejected) { _state.update { it.copy(connection = Connection.Unauthorized, partial = emptyMap()) }; return@launch }
                 attempt = if (opened) 0 else attempt + 1
                 _state.update { it.copy(connection = Connection.Disconnected, partial = emptyMap()) }
                 delay(backoffMillis(attempt))
@@ -74,6 +80,7 @@ class CaptionClient(
         try {
             frames().collect { ev ->
                 when (ev) {
+                    is Frame.Rejected -> rejected = true
                     is Frame.Open -> { opened = true; _state.update { it.copy(connection = Connection.Connected) } }
                     is Frame.Text -> Protocol.parse(ev.text)?.let { m ->
                         if (m is ServerMessage.Ambient) ambientFlow.tryEmit(m)
@@ -85,14 +92,17 @@ class CaptionClient(
         return opened
     }
 
-    private sealed interface Frame { object Open : Frame; data class Text(val text: String) : Frame }
+    private sealed interface Frame { object Open : Frame; object Rejected : Frame; data class Text(val text: String) : Frame }
 
     private fun frames(): Flow<Frame> = callbackFlow {
-        val ws = http.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
+        val ws = http.newWebSocket(Request.Builder().url(url).apply { if (token != null) header("Authorization", "Bearer $token") }.build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { trySend(Frame.Open) }
             override fun onMessage(webSocket: WebSocket, text: String) { trySend(Frame.Text(text)) }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code, reason); close() }
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { close(t) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (response?.code == 401 || response?.code == 403) trySend(Frame.Rejected)
+                close(t)
+            }
         })
         socket = ws
         awaitClose { ws.cancel(); if (socket === ws) socket = null }

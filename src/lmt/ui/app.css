@@ -159,3 +159,12 @@ input.sp-name::before { display: none; }
 @keyframes slide { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (max-width: 340px) { .levels, .rec kbd, .timer { display: none; } }
+
+/* Pair phone */
+.btn { font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+.btn:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.pair-box { display: grid; gap: 10px; justify-items: start; margin-top: 12px; }
+.pair-code { font-size: 28px; letter-spacing: .12em; font-weight: 600; }
+.pair-qr { background: #fff; border-radius: 8px; padding: 6px; }
+.pair-dev { display: flex; align-items: center; gap: 8px; justify-content: space-between; font-size: 13px; }
+.pair-dev small { color: var(--muted); }

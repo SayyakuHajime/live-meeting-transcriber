@@ -3,10 +3,32 @@
 Everything a client (the desktop overlay, the web page, and the planned Android and iOS apps) can send to or receive from the backend. This document was written from `src/lmt/server.py`, `pipeline.py`, `transcript.py` and `ambient.py`; `tests/test_ambient.py` checks the ambient stream's rules. If the code and this page disagree, the code is right: please fix the page.
 
 - Transport: one WebSocket at `/ws` (JSON text frames, UTF-8) plus a few HTTP endpoints. Default `http://127.0.0.1:8700`.
-- The server has **no login** and listens on localhost only. See roadmap item 1.2 before exposing it to a phone.
+- By default the server listens on localhost only and needs no login there. With `--lan` it also serves paired phones: see **Authentication** below.
 - **Host and Origin are checked** (`src/lmt/security.py`). `Host` must be `127.0.0.1`, `localhost` or `[::1]` (more names via `LMT_ALLOWED_HOSTS`), otherwise `403`. A request with an `Origin` header (every browser WebSocket and cross-site POST) must come from this same server, otherwise `403`. This stops a web page you have open from reading the live transcript, starting the microphone or, through DNS rebinding, reading saved sessions. Clients that send no `Origin` (the overlay, curl, a phone app) are not affected.
 - WebSocket frames from clients are limited to 64 KiB. Saved transcripts are created `0600` in `0700` folders.
 - The `state` message carries `protocol`. Clients should refuse a higher major version than they know and ignore message types and fields they do not recognise (the server adds new ones without bumping the version).
+
+## Authentication (phones, `--lan`)
+
+Clients on this computer (the overlay, the web page, curl) need nothing. Every other client needs a device token.
+**Transport is plain HTTP in this version.** Run it over Tailscale/WireGuard, or a LAN you trust; on shared Wi-Fi (dorm, cafe) the captions and the pairing code can be seen by others on that network. TLS with a pinned certificate and mDNS discovery are not built yet.
+
+- `lmt --lan` binds the Tailscale address (100.64.0.0/10) if the machine has one, otherwise every interface; `--bind ADDR` picks the address. Without Tailscale it prints a warning. The default stays `127.0.0.1`.
+- `Host` must be loopback or one of the server's own addresses/hostname (only with `--lan`). `Origin` rules are unchanged.
+- A request is "local" when the TCP peer is loopback and it carries no `X-Forwarded-For`/`Forwarded`/`X-Real-IP` header (a reverse proxy would otherwise make everything look local). Anything else needs `Authorization: Bearer <token>` on every request, including the `/ws` handshake. Tokens in a query string are not accepted. Missing or wrong token: `401` with `WWW-Authenticate: Bearer`. The only exception is `POST /api/pair`.
+- Pairing: the desktop shows a code (Settings, "Pair phone", or `lmt pair`). 8 characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (40 bits), shown `XXXX-XXXX`, single use, valid 120 s, burned after 5 wrong tries, one active code at a time. `POST /api/pair` is limited to 10 requests per minute per peer (`429`).
+- Tokens are 256-bit random strings. The server keeps only their SHA-256 in `devices.json` (mode `0600`, in the data dir) with the device name and timestamps.
+
+| Endpoint | Who | Body / result |
+|---|---|---|
+| `POST /api/pair/new` | loopback only | `{"code": "ABCD-EFGH", "expires_in": 120, "server_id": "…", "name": "<hostname>", "urls": ["http://100.x.y.z:8700"], "uri": "lmt://pair?host=<ip%3Aport>&code=ABCDEFGH&id=<server_id>", "lan": true, "warning": null}`. `urls` is empty and `lan` false without `--lan` |
+| `POST /api/pair` | anyone, no token | in `{"code": "ABCD-EFGH", "device": "Pixel 9"}` (case, spaces and the dash are ignored); out `{"token": "…", "server_id": "…", "name": "…"}`. Wrong, expired, reused or burned code: `403 {"error": "invalid or expired code"}` |
+| `GET /api/ping` | token (or loopback) | `{"ok": true, "server_id": "…", "name": "…", "protocol": 1}`. Cheap check that host and token are valid |
+| `GET /api/devices` | loopback only | `{"devices": [{"id", "name", "created", "last_seen"}]}` (Unix seconds) |
+| `DELETE /api/devices/<id>` | loopback only | revokes the token and closes that device's open sockets (close code `4001`) |
+| `GET /api/pair/qr.svg[?code=]` | loopback only | SVG QR of the active code's `uri`; `404` when there is no active code or `code` differs |
+
+Management endpoints refuse remote clients even with a valid token, so a stolen phone cannot pair more devices or list them.
 
 ## Connecting
 

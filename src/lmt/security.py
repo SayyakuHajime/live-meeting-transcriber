@@ -15,8 +15,10 @@ send no `Origin` header:
 """
 from __future__ import annotations
 
+import ipaddress
 import os
 from pathlib import Path
+from typing import Callable, Protocol
 from urllib.parse import urlsplit
 
 from aiohttp import web
@@ -53,7 +55,37 @@ def check(host: str, origin: str | None, names: set[str]) -> str | None:
     return None
 
 
-def guard(names: set[str] | None = None):
+def peer_is_loopback(request: web.Request) -> bool:
+    """True for a direct connection from this computer. A reverse proxy (it adds a forwarding header) makes
+    every request look local, so such requests are never treated as loopback."""
+    if "X-Forwarded-For" in request.headers or "Forwarded" in request.headers or "X-Real-IP" in request.headers:
+        return False
+    try:
+        addr = ipaddress.ip_address((request.remote or "").split("%")[0])
+    except ValueError:
+        return False
+    if getattr(addr, "ipv4_mapped", None):
+        addr = addr.ipv4_mapped
+    return addr.is_loopback
+
+
+class Authenticator(Protocol):
+    def authenticate(self, token: str) -> dict | None: ...
+
+
+PUBLIC_REMOTE = ("POST", "/api/pair")          # a phone with no token yet may only redeem a pairing code
+
+
+def bearer(request: web.Request) -> str:
+    h = request.headers.get("Authorization", "")
+    return h[7:].strip() if h[:7].lower() == "bearer " else ""
+
+
+def guard(names: set[str] | None = None, auth: Authenticator | None = None,
+          is_loopback: Callable[[web.Request], bool] = peer_is_loopback):
+    """Host and Origin checks; with `auth`, clients that are not on this computer must also present a device token.
+
+    Sets `request["is_loopback"]` and `request["device_id"]` ("" for loopback) for the handlers."""
     allowed = names if names is not None else allowed_names()
 
     @web.middleware
@@ -61,6 +93,14 @@ def guard(names: set[str] | None = None):
         reason = check(request.headers.get("Host", ""), request.headers.get("Origin"), allowed)
         if reason:
             raise web.HTTPForbidden(text=reason)
+        local = request["is_loopback"] = is_loopback(request)
+        request["device_id"] = ""
+        if auth is not None and not local and (request.method, request.path) != PUBLIC_REMOTE:
+            token = bearer(request)
+            dev = auth.authenticate(token) if token else None
+            if not dev:
+                raise web.HTTPUnauthorized(text="pair this device first", headers={"WWW-Authenticate": "Bearer"})
+            request["device_id"] = dev["id"]
         return await handler(request)
 
     return middleware
@@ -80,6 +120,9 @@ def harden_data_dir(data_dir: Path) -> None:
                 for f in sess.iterdir():
                     if f.is_file():
                         os.chmod(f, 0o600)
+    devices = data_dir / "devices.json"
+    if devices.is_file():
+        os.chmod(devices, 0o600)
 
 
 def private_mkdir(path: Path) -> None:

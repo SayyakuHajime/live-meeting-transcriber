@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -60,13 +61,12 @@ fun formatElapsed(seconds: Double): String {
 }
 
 @Composable
-fun ViewerScreen(state: SessionState, host: String, onHost: (String) -> Unit, onStart: () -> Unit, onStop: () -> Unit) {
+fun ViewerScreen(state: SessionState, computer: String, onBack: () -> Unit, onStart: () -> Unit, onStop: () -> Unit) {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val paragraphs = remember(state.segments) { state.paragraphs() }
     val partials = state.partial.filterValues { it.isNotEmpty() }
     var following by remember { mutableStateOf(true) }
-    var editHost by rememberSaveable { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
 
     val atEnd by remember { derivedStateOf { !list.canScrollForward } }
@@ -78,7 +78,7 @@ fun ViewerScreen(state: SessionState, host: String, onHost: (String) -> Unit, on
     }
 
     Column(Modifier.fillMaxSize().background(Tokens.surface).windowInsetsPadding(WindowInsets.statusBars)) {
-        Header(state, host, onEditHost = { editHost = true })
+        Header(state, computer, onBack)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (paragraphs.isEmpty() && partials.isEmpty()) EmptyHint(state)
             LazyColumn(
@@ -125,7 +125,6 @@ fun ViewerScreen(state: SessionState, host: String, onHost: (String) -> Unit, on
             })
         }
     }
-    if (editHost) HostDialog(host, onDismiss = { editHost = false }, onSave = { onHost(it); editHost = false })
 }
 
 /** Soft fade so lines scrolling off the top never clip harshly. */
@@ -135,8 +134,9 @@ private fun Modifier.fadeTopEdge(): Modifier = graphicsLayer { compositingStrate
 }
 
 @Composable
-private fun Header(state: SessionState, host: String, onEditHost: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Header(state: SessionState, computer: String, onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        GhostButton("‹ Back", onBack)
         val (color, label) = when {
             state.connection != Connection.Connected -> Tokens.statusLoading to if (state.connection == Connection.Connecting) "Connecting…" else "Offline"
             state.recording -> Tokens.statusLive to "Live ${formatElapsed(state.elapsed)}"
@@ -144,11 +144,10 @@ private fun Header(state: SessionState, host: String, onEditHost: () -> Unit) {
             state.engineStatus == "error" -> Tokens.statusError to "Engine error"
             else -> Tokens.statusLoading to "Loading engine…"
         }
+        Spacer(Modifier.weight(1f))
         StatusDot(color); Spacer(Modifier.width(8.dp))
         Text(label, color = Tokens.ink, fontSize = 14.sp)
         if (state.recording) { Spacer(Modifier.width(8.dp)); LatencyPill(state.lag) }
-        Spacer(Modifier.weight(1f))
-        Text(host, color = Tokens.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onEditHost).padding(8.dp))
     }
 }
 
@@ -156,21 +155,9 @@ private fun Header(state: SessionState, host: String, onEditHost: () -> Unit) {
 private fun EmptyHint(state: SessionState) {
     val text = when {
         state.protocolTooNew -> "This app is older than the transcriber. Update the app."
-        state.connection != Connection.Connected -> "Looking for the transcriber on your computer. Tap the address at the top right to change it."
+        state.connection != Connection.Connected -> "Looking for the transcriber on your computer. Go back to the home screen for help."
         state.recording -> "Listening…"
         else -> "Press Start, or start recording on the computer."
     }
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) { Text(text, color = Tokens.muted, fontSize = 14.sp) }
-}
-
-@Composable
-private fun HostDialog(host: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var value by rememberSaveable { mutableStateOf(host) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Transcriber address") },
-        text = { OutlinedTextField(value, { value = it }, singleLine = true, label = { Text("host:port") }) },
-        confirmButton = { TextButton({ onSave(value) }) { Text("Connect") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
-    )
 }
