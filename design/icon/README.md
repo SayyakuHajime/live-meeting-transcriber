@@ -1,6 +1,8 @@
 # App icon
 
-Chosen: **furigana crown**, a simplified 文 with three reading dots above it, the right one red (live). It came from a second round with Gemini 4 Neon (five concepts, `design/icon/neon-round2.md`); my own first pick, the waveform `b_wave` below, was dropped because it looked like a generic equalizer.
+Chosen: **subtitled rec-disc** (round 3, `design/icon/round3/`): a red live-recording dome, which is also the Hinomaru sun, sliced by a white caption bar and a rose reading bar. The owner rejected the furigana crown (round 2, `neon-round2.md`) and asked for a complete redo; Gemini 4 Neon produced five new concepts in `round3/round3.md` and this one ranked first (best at 24 px, one-colour layer holds). Known risk: out of context it can read as a sunrise.
+
+Earlier rounds (rejected): the furigana crown, and the waveform `b_wave` below.
 
 | Concept | Verdict |
 |---|---|
@@ -11,6 +13,6 @@ Chosen: **furigana crown**, a simplified 文 with three reading dots above it, t
 
 Checked: circle and squircle masks, the one-colour themed-icon layer, and the 24 px notification glyph magnified 8x. 
 
-Notification glyph: the same shape on a 24 dp canvas with slightly larger dots; checked on the API 35 emulator (launcher icon, status/notification shade).
+Notification glyph: the same shape on a 24 dp canvas; checked on the API 35 emulator (launcher icon, status/notification shade).
 
 `python tools/gen_icons.py` produces every file from one geometry and the colours in `tokens.json`: Android adaptive icon (foreground, monochrome, background), `ic_stat_caption`, `packaging/icon.svg/png`, `design/icon/icon.svg` and `icon-512.png`. A test fails if they are out of date. `make_variants.py` and `variants/` are the exploration record only.
