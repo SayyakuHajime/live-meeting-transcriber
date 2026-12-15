@@ -52,6 +52,9 @@ def _pair(port: int) -> int:
     print(f"Computer:     {body['name']}")
     for url in body["urls"] or ["(none: restart the app with --lan)"]:
         print(f"Address:      {url}")
+    if body.get("fingerprint"):
+        from .tls import group
+        print(f"Fingerprint:  {group(body['fingerprint'])}   (SHA-256; the phone must show the same when you type the code by hand)")
     if body.get("warning"):
         print(body["warning"])
     if body["urls"]:
@@ -110,7 +113,9 @@ def main() -> None:
     p.add_argument("--overlay", action="store_true", help="also launch the native floating window (overlay/target/release/lmt-overlay)")
     p.add_argument("--window", action="store_true", help="open as a small standalone app window (Chromium --app)")
     p.add_argument("--lan", action="store_true",
-                   help="let paired phones connect: binds the Tailscale address if there is one, else every interface (plain HTTP, see docs/protocol.md)")
+                   help="let paired phones connect over HTTPS with a pinned self-signed certificate: binds the Tailscale address if there is one, else every interface (see docs/protocol.md)")
+    p.add_argument("--no-tls", action="store_true",
+                   help="with --lan: serve plain HTTP to phones. UNSAFE: captions and tokens are readable on the network")
     p.add_argument("--bind", metavar="ADDR", help="with --lan: bind this address instead of choosing one")
     p.add_argument("--dev-emulator", action="store_true",
                    help="development only: also accept Host 10.0.2.2 so the Android emulator's debug 'this computer' shortcut works")
@@ -122,10 +127,21 @@ def main() -> None:
     demo = Demo(a.demo, a.demo_speed, a.demo_start, a.demo_seconds) if a.demo else None
     engine = Engine(a.engine_port, a.model, a.engine_url)
     from pathlib import Path
-    lan = resolve_lan(a.bind, a.port) if a.lan else None
     if a.bind and not a.lan:
         p.error("--bind needs --lan")
-    app = build_app(engine, Path(a.data_dir) if a.data_dir else default_data_dir(), demo, a.lang or ("en-US"), lan, a.dev_emulator)
+    if a.no_tls and not a.lan:
+        p.error("--no-tls needs --lan")
+    data_dir = Path(a.data_dir) if a.data_dir else default_data_dir()
+    lan = resolve_lan(a.bind, a.port, tls=not a.no_tls) if a.lan else None
+    cert = ctx = None
+    if lan and lan.tls:
+        import logging
+        from . import tls
+        logging.basicConfig(level=logging.INFO, format="%(message)s")
+        cert = tls.ensure_cert(data_dir, lan.addresses)
+        lan.fingerprint = cert.fingerprint
+        ctx = tls.server_context(cert)
+    app = build_app(engine, data_dir, demo, a.lang or ("en-US"), lan, a.dev_emulator)
     if a.overlay:
         exe = _overlay_exe()
         if not exe:
@@ -136,7 +152,7 @@ def main() -> None:
             raise SystemExit(subprocess.call([exe, "--url", f"ws://127.0.0.1:{a.port}/ws"]))
         else:
             async def _overlay(_app: web.Application) -> None:
-                    proc = subprocess.Popen([exe, "--url", f"ws://127.0.0.1:{a.port}/ws"])
+                proc = subprocess.Popen([exe, "--url", f"ws://127.0.0.1:{a.port}/ws"])
                 _app[OVERLAY] = proc
 
                 async def watch() -> None:        # closing the window quits the whole app
@@ -170,8 +186,21 @@ def main() -> None:
     if lan:
         for url in lan.urls:
             print(f"Phones: {url}   (pair with `lmt pair` or Settings > Pair phone)")
+        if not lan.tailscale:
+            print("Note: no Tailscale address found (is tailscaled running?); serving on the local network addresses instead.")
+        if lan.tls:
+            from .tls import group
+            print(f"Certificate fingerprint (SHA-256): {group(lan.fingerprint)}")
         if lan_warning(lan):
             print(lan_warning(lan))
+    if lan and lan.tls:
+        from .tls import serve
+        try:
+            asyncio.run(serve(app, a.port, lan, ctx))
+        except OSError as e:
+            raise SystemExit(f"cannot listen on {', '.join(lan.listen_addresses)}:{a.port}: {e}. "
+                             "If Tailscale is down, start it or pass --bind ADDR.")
+        return
     hosts = ["127.0.0.1"] + ([lan.bind] if lan and lan.bind not in ("127.0.0.1", "0.0.0.0") else [])
     web.run_app(app, host="0.0.0.0" if lan and lan.bind == "0.0.0.0" else hosts, port=a.port, print=None)
 

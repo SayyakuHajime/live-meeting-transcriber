@@ -344,7 +344,8 @@ $("#btn-pair").onclick = async () => {
     $("#pair-code").textContent = r.code;
     $("#pair-qr").hidden = !r.lan;
     if (r.lan) $("#pair-qr").src = "/api/pair/qr.svg?code=" + encodeURIComponent(r.code) + "&t=" + Date.now();
-    $("#pair-meta").textContent = (r.urls.length ? "Address: " + r.urls.join(", ") + ". " : "") + (r.warning || "");
+    const fp = r.fingerprint ? r.fingerprint.replace(/(.{4})(?=.)/g, "$1 ") : "";
+    $("#pair-meta").textContent = (r.urls.length ? "Address: " + r.urls.join(", ") + ". " : "") + (fp ? "Certificate fingerprint (SHA-256), shown on the phone too when you type the code: " + fp + ". " : "") + (r.warning || "");
     $("#pair-box").hidden = false;
     clearTimeout(pairState.timer);
     pairState.timer = setTimeout(() => { $("#pair-box").hidden = true; }, r.expires_in * 1000);

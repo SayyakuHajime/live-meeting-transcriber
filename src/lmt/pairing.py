@@ -4,8 +4,8 @@ Model: loopback clients (the overlay, the web page, curl) need nothing. A client
 `Authorization: Bearer <token>`, obtained once by typing or scanning a short pairing code that the desktop
 shows. The server stores only the SHA-256 of each token, so a leaked `devices.json` cannot be replayed.
 
-Transport is plain HTTP in this version: run it over Tailscale/WireGuard or a LAN you trust (see
-docs/protocol.md). TLS with a pinned certificate is the planned next step.
+Transport is HTTPS/WSS with a self-signed certificate that the phone pins by fingerprint (lmt.tls); the
+plain-HTTP LAN mode is the unsafe `--no-tls` opt-out (see docs/protocol.md).
 """
 from __future__ import annotations
 
@@ -70,10 +70,24 @@ class Lan:
     port: int
     addresses: list[str]                 # what clients should type, Tailscale first
     tailscale: bool
+    tls: bool = False
+    fingerprint: str = ""                # lowercase hex SHA-256 of the DER certificate when tls
+
+    @property
+    def scheme(self) -> str:
+        return "https" if self.tls else "http"
 
     @property
     def urls(self) -> list[str]:
-        return [f"http://{a}:{self.port}" for a in self.addresses]
+        return [f"{self.scheme}://{a}:{self.port}" for a in self.addresses]
+
+    @property
+    def listen_addresses(self) -> list[str]:
+        """Addresses to listen on for phones. With TLS the loopback listener must stay plain HTTP on the same
+        port, so a 0.0.0.0 wildcard (which would also take 127.0.0.1) is replaced by the concrete addresses."""
+        if self.bind == "0.0.0.0" and self.tls:
+            return list(self.addresses)
+        return [self.bind]
 
     @property
     def host_names(self) -> set[str]:
@@ -85,7 +99,7 @@ class Lan:
         return {n for n in names if n and n != "0.0.0.0"}
 
 
-def resolve_lan(bind: str | None, port: int, addrs: list[str] | None = None) -> Lan:
+def resolve_lan(bind: str | None, port: int, addrs: list[str] | None = None, tls: bool = False) -> Lan:
     """`--lan [--bind ADDR]`: an explicit address wins, else the Tailscale address, else every interface."""
     addrs = local_ipv4s() if addrs is None else addrs
     ts = [a for a in addrs if is_tailscale(a)]
@@ -95,15 +109,16 @@ def resolve_lan(bind: str | None, port: int, addrs: list[str] | None = None) -> 
         bind, shown = "0.0.0.0", sorted(addrs, key=lambda a: (not is_tailscale(a), a))
     else:
         bind, shown = ts[0], [ts[0]]
-    return Lan(bind=bind, port=port, addresses=shown, tailscale=any(is_tailscale(a) for a in shown))
+    return Lan(bind=bind, port=port, addresses=shown, tailscale=any(is_tailscale(a) for a in shown), tls=tls)
 
 
 def lan_warning(lan: Lan) -> str | None:
-    if ipaddress.ip_address(lan.bind).is_loopback or lan.tailscale:
+    if ipaddress.ip_address(lan.bind).is_loopback:
         return None
-    return ("WARNING: --lan is serving plain HTTP on a network that is not Tailscale/WireGuard. Anyone on that network "
-            "can see captions in transit and try to guess the pairing code. Use it only on a LAN you trust "
-            "(not shared dorm or cafe Wi-Fi); Tailscale is the safe choice.")
+    if not lan.tls:
+        return ("WARNING: --no-tls serves plain HTTP: anyone on the network can read captions and the token in transit "
+                "and try to guess the pairing code. Unsafe except on Tailscale/WireGuard or a LAN you fully trust.")
+    return None
 
 
 # ---- devices -----------------------------------------------------------------
@@ -257,7 +272,11 @@ class Pairing:
     # helpers
     def uri(self, code: str) -> str:
         host = f"{self.lan.addresses[0]}:{self.lan.port}" if self.lan and self.lan.addresses else ""
-        return f"lmt://pair?host={quote(host, safe='')}&code={code}&id={self.server_id}"
+        fp = f"&fp={self.lan.fingerprint}" if self.lan and self.lan.tls and self.lan.fingerprint else ""
+        return f"lmt://pair?host={quote(host, safe='')}&code={code}&id={self.server_id}{fp}"
+
+    def _fingerprint(self) -> str:
+        return self.lan.fingerprint if self.lan and self.lan.tls else ""
 
     @property
     def server_id(self) -> str:
@@ -274,7 +293,7 @@ class Pairing:
         code = self.codes.new()
         return web.json_response({
             "code": show(code), "expires_in": int(CODE_TTL), "server_id": self.server_id, "name": self.name,
-            "urls": self.lan.urls if self.lan else [], "uri": self.uri(code), "lan": self.lan is not None,
+            "urls": self.lan.urls if self.lan else [], "fingerprint": self._fingerprint(), "tls": bool(self.lan and self.lan.tls), "uri": self.uri(code), "lan": self.lan is not None,
             "warning": (lan_warning(self.lan) if self.lan else "Start the app with --lan so phones can reach it."),
         })
 
@@ -297,7 +316,8 @@ class Pairing:
         return web.json_response({"token": token, "server_id": self.server_id, "name": self.name})
 
     async def ping(self, request: web.Request) -> web.Response:
-        return web.json_response({"ok": True, "server_id": self.server_id, "name": self.name, "protocol": 1})
+        return web.json_response({"ok": True, "server_id": self.server_id, "name": self.name, "protocol": 1,
+                                  "fingerprint": self._fingerprint()})
 
     async def devices(self, request: web.Request) -> web.Response:
         self._loopback_only(request)

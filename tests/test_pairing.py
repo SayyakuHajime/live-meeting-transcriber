@@ -230,7 +230,8 @@ def test_bind_selection():
     assert pairing.lan_warning(lan) and "Tailscale" in pairing.lan_warning(lan)
     assert resolve_lan("192.168.1.9", 8700, both).bind == "192.168.1.9"
     assert resolve_lan("0.0.0.0", 8700, both).addresses[0] == "100.101.102.103"
-    assert pairing.lan_warning(resolve_lan(None, 8700, both)) is None
+    assert pairing.lan_warning(resolve_lan(None, 8700, both)) is not None          # plain HTTP is always flagged
+    assert pairing.lan_warning(resolve_lan(None, 8700, both, tls=True)) is None
 
 
 def test_code_alphabet_has_no_lookalikes_and_40_bits():
