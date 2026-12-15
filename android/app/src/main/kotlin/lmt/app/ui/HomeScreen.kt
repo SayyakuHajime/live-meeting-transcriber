@@ -62,11 +62,12 @@ class HomeActions(
     val onRetry: () -> Unit, val onSettings: () -> Unit, val onMeetings: () -> Unit, val onDevHost: (() -> Unit)?,
 )
 
-/** "Tailscale", "Wi-Fi" or "Emulator": the word next to the computer's name. A guess from the address, good enough for a label. */
+/** "Tailscale", "USB", "Wi-Fi" or "Emulator": the word next to the computer's name. A guess from the address, good enough for a label. */
 fun transportLabel(host: String): String {
     val h = host.substringBefore(':')
     return when {
         h == "10.0.2.2" -> "Emulator"
+        h == "127.0.0.1" || h.equals("localhost", ignoreCase = true) -> "USB"
         h.startsWith("100.") || h.endsWith(".ts.net") -> "Tailscale"
         else -> "Wi-Fi"
     }

@@ -61,7 +61,13 @@ fun SettingsScreen(
             FactRow("Name", pairing.name.ifEmpty { "Unnamed computer" })
             FactRow("Address", pairing.host)
             FactRow("Network", transportLabel(pairing.host))
-            FactRow("Security", if (pairing.isEncrypted) "Encrypted (TLS pinned)" else if (pairing.isDev) "Local emulator" else "Unencrypted (HTTP)")
+            val isLoopback = pairing.host.substringBefore(':').let { it == "127.0.0.1" || it.equals("localhost", ignoreCase = true) }
+            FactRow("Security", when {
+                pairing.isEncrypted -> "Encrypted (TLS pinned)"
+                isLoopback -> "USB tunnel (local)"
+                pairing.isDev -> "Local emulator"
+                else -> "Unencrypted (HTTP)"
+            })
             if (pairing.isEncrypted) FactRow("Cert", groupFingerprint(pairing.fingerprint!!).take(19) + "…")
             FactRow("Connection", statusLine(status))
             if (language.isNotEmpty()) FactRow("Language", languageLong(language))

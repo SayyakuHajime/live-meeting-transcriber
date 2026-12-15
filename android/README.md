@@ -24,12 +24,15 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk   # then set the addres
 `Tokens.kt` is generated: edit `design/tokens.json`, run `python tools/gen_tokens.py`.
 Pairing over `--lan` uses HTTPS/WSS with SHA-256 certificate pinning (`PinnedTls.kt`); debug builds also allow cleartext `10.0.2.2` for local emulator development.
 
-## What was verified (API 35 emulator)
+## What was verified (API 35 emulator & real Samsung Galaxy S24 Ultra, Android 17 / One UI 9)
 
-- **End-to-end TLS pinning:** paired via `lmt://pair?...&fp=...` against a Python server using `src/lmt/tls.py` (self-signed ECDSA P-256), verified pinned HTTPS (`/api/pair`, `/api/sessions`, `/api/start`), pinned WSS live captions, `Settings` displaying `Encrypted (TLS pinned)` and the cert fingerprint, and `CertMismatch` fail-closed UI.
-- Live transcript with Indonesian in white, Japanese in rose with furigana and romaji, English in sky blue, a calm Stop pill, jump-to-live.
-- Foreground service keeps the link while the app is in the background; the notification shade shows the fox glyph (`ic_stat_caption`), running timer, last finished sentence, and working **Stop** action.
-- Responsive Jetpack Glance widget (`LmtWidgetReceiver`, 2×1 / 4×2 / 4×3+) and Quick Settings tile (`CaptionTileService`) registered on the emulator and verified by 5 Glance unit tests (`LmtWidgetTest`).
+- **Real S24 Ultra (`SM-S928B`, Android 17 SDK 37, One UI 9, Snapdragon 8 Gen 3, 12 GB RAM):**
+  - **Live Update promotion verified:** `adb shell dumpsys notification` confirmed `flags=ONGOING_EVENT|ONLY_ALERT_ONCE|NO_CLEAR|FOREGROUND_SERVICE|PROMOTED_ONGOING`, showing the full-color fox icon, live chronometer, latest finalized caption, and working **Stop** button in One UI 9's notification shade plus the fox glyph in the status bar.
+  - **Mixed-mode (`ID · JA · EN`) Whisper large-v3-turbo live streaming:** verified Indonesian in paper white, Japanese in rose with aligned `0.44x` furigana + romaji (`読まれているニュースを`, `電子処方箋`, `2024年12月20日`), live level meter, Meetings list, Meeting detail reader (Markdown/Text/Subtitles export controls), and Settings.
+  - **Glance widget & Quick Settings tile:** `LmtWidgetReceiver` (`resizeMode=3`) and `CaptionTileService` registered on One UI 9; `lmt_widget_state.xml` automatically synced computer name, last meeting, and latest caption lines.
+  - **E5 on-device ASR hardware note:** `AiAiSpeechRecognitionService` (`com.google.android.as`) and `GoogleTTSRecognitionService` (`com.google.android.tts`) are both present on-device with 8 cores / ~11.3 GB total RAM.
+- **End-to-end TLS pinning (API 35 emulator):** paired via `lmt://pair?...&fp=...` against a Python server using `src/lmt/tls.py` (self-signed ECDSA P-256), verified pinned HTTPS (`/api/pair`, `/api/sessions`, `/api/start`), pinned WSS live captions, `Settings` displaying `Encrypted (TLS pinned)` and the cert fingerprint, and `CertMismatch` fail-closed UI.
+- **Glance unit tests:** 5 tests in `LmtWidgetTest` across Small (2×1), Medium (4×2), and Large (4×3+) layouts.
 
 ## Accessibility (checked on the API 35 emulator)
 
@@ -51,8 +54,7 @@ Pairing over `--lan` uses HTTPS/WSS with SHA-256 certificate pinning (`PinnedTls
 
 ## Not verified yet
 
-- **Live Update promotion (API 36).** The code asks for it (`setRequestPromotedOngoing`, only on API 36+), but the `android-36.1` emulator image crashes SurfaceFlinger on this machine (`RegionSampling`, `hasReadColorBufferDma`, with every GPU mode tried) and the `android-37.0` image is not installed completely. Test on a real Android 16 phone or a fixed image.
 - Foreground-service type `specialUse` and Play review.
-- Local-network permission on `targetSdk 37`.
-- Freeform window at 240×320 dp and placing the Glance widget / Quick Settings tile on a real Samsung One UI home screen.
-- A real phone on Wi-Fi / Tailscale (needs Tailscale running on the laptop and phone).
+- Local-network permission (`ACCESS_LOCAL_NETWORK`) when raising `targetSdk` from 36 to 37.
+- Freeform / One UI Pop-up View at 240×320 dp and visually placing the Glance widget on the One UI home screen.
+- Real-phone wireless pairing over Tailscale (USB `adb reverse` + loopback and emulator TLS pinning are verified).
