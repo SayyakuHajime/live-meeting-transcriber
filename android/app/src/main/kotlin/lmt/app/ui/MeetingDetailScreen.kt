@@ -1,5 +1,7 @@
 package lmt.app.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,8 +19,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,7 +32,6 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,18 +46,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import lmt.app.DetailState
 import lmt.session.ApiResult
@@ -63,14 +61,13 @@ import lmt.session.SessionState
 
 private val Formats = listOf("md" to "Markdown", "txt" to "Text", "srt" to "Subtitles")
 
-/** A saved meeting, read in the same typography as the live view, with copy and share in the format the computer exports. */
+/** A saved meeting, read in the same typography as the live view, with one-handed bottom export controls. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MeetingDetailScreen(
     detail: DetailState, meetingId: String, textScaleIx: Int, onBack: () -> Unit, onRetry: () -> Unit,
     export: suspend (id: String, fmt: String) -> ApiResult<String>,
 ) {
-    val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var fmt by rememberSaveable { mutableStateOf("md") }
@@ -92,7 +89,12 @@ fun MeetingDetailScreen(
         }
     }
     val title = (detail as? DetailState.Loaded)?.session?.title?.ifEmpty { null } ?: "Meeting"
-    val copy = { run("Copied as $fmtName") { clipboard.setText(AnnotatedString(it)) } }
+    val copy = {
+        run("Copied as $fmtName") { text ->
+            val cm = context.getSystemService(ClipboardManager::class.java)
+            cm?.setPrimaryClip(ClipData.newPlainText(title, text))
+        }
+    }
     val share = {
         run("Shared as $fmtName") { text ->
             val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, title); putExtra(Intent.EXTRA_TEXT, text) }
@@ -100,14 +102,11 @@ fun MeetingDetailScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
-        BackBar("Meeting", onBack, Modifier.padding(horizontal = 4.dp)) {
-            IconButton(copy, Modifier.size(48.dp), enabled = detail is DetailState.Loaded) { Icon(Icons.Rounded.ContentCopy, "Copy transcript as $fmtName", tint = Tokens.paper) }
-            IconButton(share, Modifier.size(48.dp), enabled = detail is DetailState.Loaded) { Icon(Icons.Rounded.Share, "Share transcript as $fmtName", tint = Tokens.paper) }
-        }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.statusBars)) {
+        BackBar("Meeting", onBack, Modifier.padding(horizontal = 4.dp))
         when (detail) {
-            is DetailState.Idle, is DetailState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(48.dp), color = Tokens.rose) }
-            is DetailState.Failed -> Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            is DetailState.Idle, is DetailState.Loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(48.dp), color = Tokens.rose) }
+            is DetailState.Failed -> Column(Modifier.weight(1f).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Couldn't open this meeting", style = MaterialTheme.typography.headlineSmall, color = Tokens.paper, modifier = Modifier.semantics { heading() })
                 Text(detail.message, style = MaterialTheme.typography.bodyLarge, color = Tokens.paperDim)
                 PaperButton("Try again", onRetry)
@@ -119,9 +118,9 @@ fun MeetingDetailScreen(
                 }
                 val paragraphs = remember(view) { view.paragraphs() }
                 val size = 22f * TextScales[textScaleIx.coerceIn(0, TextScales.lastIndex)]
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                     LazyColumn(
-                        Modifier.widthIn(max = 640.dp).fillMaxSize(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 32.dp),
+                        Modifier.widthIn(max = 640.dp).fillMaxSize(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(26.dp),
                     ) {
                         item("head") {
@@ -130,18 +129,36 @@ fun MeetingDetailScreen(
                                 Spacer(Modifier.height(6.dp))
                                 Text(title, style = MaterialTheme.typography.headlineMedium, color = Tokens.paper, modifier = Modifier.semantics { heading() })
                                 Spacer(Modifier.height(16.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    for ((id, name) in Formats) ChoiceChip(name, id == fmt) { fmt = id; message = "" }
-                                }
-                                Box(Modifier.heightIn(min = 28.dp).padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-                                    if (message.isNotEmpty()) MicroLabel(message, color = Tokens.rose)
-                                }
-                                Spacer(Modifier.height(8.dp))
                                 Hairline()
                             }
                         }
                         if (paragraphs.isEmpty()) item("none") { Text("This meeting has no captions.", style = MaterialTheme.typography.bodyLarge, color = Tokens.paperDim) }
                         items(paragraphs, key = { it.key }) { p -> ParagraphBlock(p.speaker, view.speakerName(p.speaker), p.segments, size) }
+                    }
+                }
+                // One-handed bottom dock: format pills + Copy & Share stay reachable in the thumb zone at any scroll position.
+                Column(
+                    Modifier.fillMaxWidth().background(Tokens.sumi)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                ) {
+                    Hairline()
+                    Column(
+                        Modifier.widthIn(max = 640.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (message.isNotEmpty()) {
+                            Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                                MicroLabel(message, color = Tokens.rose)
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            for ((id, name) in Formats) ChoiceChip(name, id == fmt) { fmt = id; message = "" }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PaperButton("Copy $fmtName", copy, Modifier.weight(1f), icon = Icons.Rounded.ContentCopy, enabled = !busy)
+                            PaperButton("Share", share, Modifier.weight(0.7f), icon = Icons.Rounded.Share, primary = false, enabled = !busy)
+                        }
                     }
                 }
             }

@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material3.Icon
@@ -57,19 +58,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.ClipData
+import android.content.ClipboardManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import lmt.session.Connection
@@ -97,8 +99,14 @@ fun ViewerScreen(state: SessionState, computer: String, textScaleIx: Int, onText
     val partials = state.partial.filterValues { it.isNotEmpty() }
     var following by remember { mutableStateOf(true) }
     val scaleIx = textScaleIx.coerceIn(0, TextScales.lastIndex)
-    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     val size = (if (compact) 18f else 23f) * TextScales[scaleIx]
+    var feedback by remember { mutableStateOf("") }
+    var copied by remember { mutableStateOf(false) }
+
+    LaunchedEffect(feedback) {
+        if (feedback.isNotEmpty()) { delay(1800); feedback = ""; copied = false }
+    }
 
     val atEnd by remember { derivedStateOf { !list.canScrollForward } }
     // Follow the newest line until the user scrolls away; reaching the end again resumes following.
@@ -114,12 +122,27 @@ fun ViewerScreen(state: SessionState, computer: String, textScaleIx: Int, onText
     var announce by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { while (true) { delay(4000); if (lastFinal != announce) announce = lastFinal } }
 
+    val cycleSize = {
+        val next = (scaleIx + 1) % TextScales.size
+        onTextScale(next)
+        feedback = "Text size: ${TextScaleNames[next]}"
+    }
+    val copyTranscript = {
+        val text = paragraphs.joinToString("\n\n") { p ->
+            state.speakerName(p.speaker) + "\n" + p.segments.joinToString("\n") { it.text }
+        }
+        if (text.isEmpty()) {
+            feedback = "Nothing to copy yet"
+        } else {
+            val cm = context.getSystemService(ClipboardManager::class.java)
+            cm?.setPrimaryClip(ClipData.newPlainText("Transcript", text))
+            copied = true
+            feedback = "Copied transcript"
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.statusBars)) {
-        TopBar(state, compact, scaleIx, onBack, onSize = { onTextScale((scaleIx + 1) % TextScales.size) }, onCopy = {
-            clipboard.setText(AnnotatedString(paragraphs.joinToString("\n\n") { p ->
-                state.speakerName(p.speaker) + "\n" + p.segments.joinToString("\n") { it.text }
-            }))
-        })
+        TopBar(state, compact, onBack)
         LevelMeter(state, Modifier.padding(horizontal = 16.dp).padding(bottom = if (compact) 4.dp else 8.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (paragraphs.isEmpty() && partials.isEmpty()) EmptyHint(state)
@@ -148,30 +171,72 @@ fun ViewerScreen(state: SessionState, computer: String, textScaleIx: Int, onText
             if (!following && itemCount > 0)
                 JumpPill({ following = true; scope.launch { list.animateScrollToItem(itemCount - 1, Int.MAX_VALUE) } },
                     Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
+            if (feedback.isNotEmpty())
+                Box(
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = if (!following && itemCount > 0) 64.dp else 12.dp)
+                        .clip(CircleShape).background(Tokens.sumiHigh).border(1.dp, Color.White.copy(alpha = Tokens.alphaHairlineStrong), CircleShape)
+                        .padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }
+                ) { Text(feedback, style = MonoLabel, color = Tokens.paper) }
         }
         if (state.notice.isNotEmpty())
             Text(state.notice, color = if (state.noticeIsError) MaterialTheme.colorScheme.error else Tokens.paperDim, style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp))
+        // One-handed bottom thumb dock: primary Start/Stop pill + reachable Aa & Copy actions.
         Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 12.dp), contentAlignment = Alignment.Center) {
-            if (state.recording) BigPill("Stop", "Stop recording", Tokens.sumiHigh, Tokens.paper, compact, onStop) {
-                Box(Modifier.size(14.dp).background(Tokens.paper, RoundedCornerShape(3.dp)))
-            } else BigPill("Start live", "Start recording", Tokens.vermilion, Color.White, compact, onStart,
-                enabled = state.connection == Connection.Connected && state.engineStatus == "ready") {
-                Box(Modifier.size(14.dp).background(Tokens.vermilion, CircleShape))
+            Row(Modifier.widthIn(max = 560.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (state.recording) BigPill("Stop", "Stop recording", Tokens.sumiHigh, Tokens.paper, compact, onStop, Modifier.weight(1f)) {
+                    Box(Modifier.size(14.dp).background(Tokens.paper, RoundedCornerShape(3.dp)))
+                } else BigPill("Start live", "Start recording", Tokens.vermilion, Color.White, compact, onStart, Modifier.weight(1f),
+                    enabled = state.connection == Connection.Connected && state.engineStatus == "ready") {
+                    Box(Modifier.size(14.dp).background(Tokens.vermilion, CircleShape))
+                }
+                DockIconButton(
+                    icon = Icons.Rounded.FormatSize,
+                    description = "Text size, ${TextScaleNames[scaleIx]}. Tap to change.",
+                    compact = compact,
+                    onClick = cycleSize,
+                )
+                DockIconButton(
+                    icon = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                    description = "Copy transcript",
+                    compact = compact,
+                    tint = if (copied) Tokens.rose else Tokens.paper,
+                    onClick = copyTranscript,
+                )
             }
         }
     }
 }
 
+@Composable
+private fun DockIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    compact: Boolean,
+    tint: Color = Tokens.paper,
+    onClick: () -> Unit,
+) {
+    val h = if (compact) 52.dp else 64.dp
+    Box(
+        Modifier.size(h).clip(CircleShape).background(Tokens.sumiHigh)
+            .border(1.dp, Color.White.copy(alpha = Tokens.alphaHairline), CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description; role = Role.Button },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, Modifier.size(22.dp), tint = tint)
+    }
+}
+
 /** The one big action, pill-shaped with its glyph in a dark disc at the trailing edge. */
 @Composable
-private fun BigPill(label: String, description: String, container: Color, content: Color, compact: Boolean, onClick: () -> Unit, enabled: Boolean = true, glyph: @Composable () -> Unit) {
+private fun BigPill(label: String, description: String, container: Color, content: Color, compact: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, glyph: @Composable () -> Unit) {
     val h = if (compact) 52.dp else 64.dp
     Row(
-        Modifier.widthIn(max = 520.dp).fillMaxWidth().height(h).alpha(if (enabled) 1f else 0.4f).clip(CircleShape).background(container)
+        modifier.height(h).alpha(if (enabled) 1f else 0.4f).clip(CircleShape).background(container)
             .then(if (enabled) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .semantics { contentDescription = description; role = Role.Button }
-            .padding(start = 28.dp, end = if (compact) 6.dp else 8.dp),
+            .padding(start = 24.dp, end = if (compact) 6.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = content, fontFamily = DmSans, fontWeight = FontWeight.SemiBold, fontSize = if (compact) 16.sp else 18.sp, modifier = Modifier.weight(1f))
@@ -180,7 +245,7 @@ private fun BigPill(label: String, description: String, container: Color, conten
 }
 
 @Composable
-private fun TopBar(state: SessionState, compact: Boolean, scaleIx: Int, onBack: () -> Unit, onSize: () -> Unit, onCopy: () -> Unit) {
+private fun TopBar(state: SessionState, compact: Boolean, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(if (compact) 48.dp else 56.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onBack, Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to home", tint = Tokens.paper) }
         val live = state.recording && state.connection == Connection.Connected
@@ -197,8 +262,6 @@ private fun TopBar(state: SessionState, compact: Boolean, scaleIx: Int, onBack: 
             Text(label, style = MonoLabel.copy(fontSize = 12.sp), color = if (live) Tokens.vermilion else Tokens.paper, maxLines = 1)
             if (live && !compact) { Spacer(Modifier.width(10.dp)); Text("%.1fs".format(state.lag), style = MonoLabel, color = Tokens.paperDim) }
         }
-        IconButton(onSize, Modifier.size(48.dp)) { Icon(Icons.Rounded.FormatSize, "Text size, ${TextScaleNames[scaleIx]}. Tap to change.", tint = Tokens.paper) }
-        IconButton(onCopy, Modifier.size(48.dp)) { Icon(Icons.Rounded.ContentCopy, "Copy transcript", tint = Tokens.paper) }
     }
 }
 

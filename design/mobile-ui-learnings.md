@@ -25,6 +25,9 @@ Grounded reference notes distilled for the Android (and future iOS) client of Li
   - Full-width bottom **Start live / Stop** pill on `ViewerScreen` and bottom-anchored **Last meeting** row on `HomeScreen`.
   - Chrome-free editorial live view (captions are the entire screen; no ornamental cards).
   - Native Android 17 / One UI 9 surfaces (promoted Live Update, Glance widgets, Quick Settings tile, edge-to-edge).
-- **Watchlist for next UI pass:**
-  - `ViewerScreen` and `MeetingDetailScreen` currently place `Aa` (text size), `Copy`, and `Share` in the top app bar; on tall devices like the S24 Ultra, moving or mirroring frequent live controls into a compact bottom action bar/sheet will improve one-handed reach.
+- **Applied in this pass:**
+  - `ViewerScreen`: moved `Aa` (text size) and `Copy` out of the top-right corner into a unified one-handed bottom thumb dock alongside **Start live / Stop**, with inline `"Text size: …"` and `"Copied transcript"` + checkmark confirmation pills right above the dock.
+  - `MeetingDetailScreen`: moved format chips (`Markdown` / `Text` / `Subtitles`), **Copy**, and **Share** into a pinned bottom thumb dock so export actions stay reachable at any scroll position, leaving the top bar clean.
+  - Replaced deprecated `LocalClipboardManager` with native `ClipboardManager` in both screens (zero Kotlin compile warnings).
+- **Watchlist for future phases:**
   - When adding Phase A3/A3d (on-device ASR & optional cloud engine), keep engine selection and API keys inside Settings (progressive disclosure) rather than adding extra toggles or banners to Home/Live.
