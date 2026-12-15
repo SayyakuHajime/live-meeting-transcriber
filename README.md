@@ -63,9 +63,9 @@ The phone app shows the captions; **your computer still does the listening and t
 4. In the phone app choose **Pair with your computer**, scan the QR code (it carries the fingerprint), or type the address and code and confirm that the fingerprint the phone shows matches the one on your computer. The phone keeps its own token; **Settings > Pair phone** lists paired phones and can revoke one (its open connection is closed at once). **If the computer's addresses or hostname change, or the certificate nears its end (825 days), it makes a new certificate with a new fingerprint; phones then refuse to connect and must be paired again.**
 
 Caveats:
-- **The connection is plain HTTP.** Over Tailscale it is encrypted by the tunnel. On a Wi-Fi you do not control, other people on it can read the captions and try to guess a pairing code (5 wrong tries burn the code). TLS with a pinned certificate is planned, not built.
+- **TLS with certificate pinning is on by default** when running `lmt --lan` (self-signed ECDSA P-256 certificate; the phone pins its SHA-256 fingerprint from the QR code or after manual confirmation). `--no-tls` opts out to plain HTTP and is unsafe on shared Wi-Fi.
 - Programs on the computer itself (the floating window, the Settings page, `lmt toggle`) never need a token. Everything else does, including requests through a reverse proxy.
-- The Android app is a debug build for now (release builds refuse plain HTTP until TLS exists).
+- Both debug and release Android APKs build cleanly; release builds require pinned HTTPS/WSS (`lmt --lan`).
 - Developing the Android app? `lmt --dev-emulator` additionally accepts the emulator's `10.0.2.2` address; leave it off otherwise.
 
 ### Languages
@@ -99,7 +99,7 @@ CachyOS, KDE Plasma 6 (Wayland), RTX 3050 Laptop 4 GB. Single machine; your numb
 - With speakers (not headphones) the mic re-hears the meeting. Duplicates are filtered by word overlap, which delays "You" lines by about 2.5 s.
 - The CPU fallback and the first-run download path are covered by unit tests and an installer dry run, not by a full clean-machine run.
 - Quit needs two clicks within 3 s, by design.
-- Phones: the captions viewer and pairing exist (see *Use from your phone*), but there is no TLS yet, no mDNS discovery (type the address or scan the QR), and no speech recognition on the phone.
+- Phones: the Android viewer, pinned TLS pairing, home-screen Glance widgets, and Quick Settings tile are built and tested on the emulator (see *Use from your phone*); mDNS discovery (type the address, update IP in Settings, or scan the QR), real-device pairing on the phone, and on-device speech recognition are still ahead.
 
 ## Roadmap
 

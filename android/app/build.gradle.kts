@@ -28,6 +28,7 @@ dependencies {
     implementation(project(":core:session"))
     implementation(libs.okhttp)
     implementation(libs.code.scanner)
+    implementation(libs.fragment)
     implementation(libs.core.ktx)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

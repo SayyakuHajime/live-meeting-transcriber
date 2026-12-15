@@ -31,6 +31,7 @@ okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver", version.
 okhttp-tls = { module = "com.squareup.okhttp3:okhttp-tls", version.ref = "okhttp" }
 core-ktx = { module = "androidx.core:core-ktx", version = "1.17.0" }
 code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version = "16.1.0" }
+fragment = { module = "androidx.fragment:fragment", version = "1.8.6" }
 glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
 glance-testing = { module = "androidx.glance:glance-testing", version.ref = "glance" }
 glance-appwidget-testing = { module = "androidx.glance:glance-appwidget-testing", version.ref = "glance" }

@@ -45,7 +45,7 @@ fun RubyCaptionText(
 
     val measurer = rememberTextMeasurer()
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val readingStyle = TextStyle(color = color.copy(alpha = 0.8f), fontSize = fontSize * 0.5f, fontFamily = family, fontWeight = FontWeight.Medium)
+    val readingStyle = TextStyle(color = color.copy(alpha = 0.8f), fontSize = fontSize * 0.44f, fontFamily = family, fontWeight = FontWeight.Medium)
     // character offset of every annotated run, in the order they occur
     val spans = remember(runs) {
         var at = 0

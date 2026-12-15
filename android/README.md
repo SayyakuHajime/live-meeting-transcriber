@@ -5,16 +5,16 @@ Kotlin + Jetpack Compose viewer for the Live Meeting Transcriber backend. Decisi
 | Module | What it is | Tests |
 |---|---|---|
 | `core:protocol` | Message types, tolerant parser, commands (pure Kotlin, no Android) | parses the recorded `protocol/fixtures/v1_replay.jsonl` |
-| `core:session` | Pure reducer (`SessionState`), paragraph grouping, furigana runs, OkHttp socket client with backoff and bearer token (401 stops retries), HTTP `Api` (pair, sessions, start/stop), `HomeStatus` | reducer, ruby, backoff, bearer header, 401, pairing calls, home states |
-| `app` | Home, pairing (QR via Google code scanner, typed code, `lmt://pair` deep link), live viewer, settings, foreground service with the ongoing notification, encrypted token store, generated `Tokens.kt` | built and run on the emulator against a fake backend that implements the pairing contract |
+| `core:session` | Pure reducer (`SessionState`), paragraph grouping, furigana runs, OkHttp socket client with backoff, bearer token, and SHA-256 TLS certificate pinning (`PinnedTls`, `CertMismatch` fail-closed), HTTP `Api` (pair, ping, sessions, export, start/stop), `HomeStatus` | reducer, ruby, backoff, bearer header, 401, TLS pinning & mismatch, host probe, pairing calls, home states (30 tests) |
+| `app` | Home (sun dome stage), pairing (QR via Google code scanner, typed code with manual fingerprint confirmation, `lmt://pair` deep link), live viewer, meetings list & reader, settings (with address update), foreground service with ongoing notification, responsive Glance home-screen widgets (2×1, 4×2, 4×3+), Quick Settings tile, encrypted token store, generated `Tokens.kt` | 5 Glance widget unit tests + E2E verified on API 35 emulator against real Python `src/lmt/tls.py` HTTPS/WSS server |
 
 ## Run
 
 ```sh
 export JAVA_HOME=/opt/android-studio/jbr ANDROID_HOME=~/Android/Sdk
 cd android
-./gradlew :core:protocol:test :core:session:test      # JVM tests, a few seconds
-./gradlew :app:assembleDebug                          # app/build/outputs/apk/debug/app-debug.apk
+./gradlew test                                         # JVM tests across protocol, session, and Glance widgets
+./gradlew :app:assembleDebug :app:assembleRelease      # debug and release APKs
 
 # backend on the laptop; the emulator reaches it at 10.0.2.2, which the Host guard must allow
 LMT_ALLOWED_HOSTS=10.0.2.2 uv run --group mixed lmt --lang mix --demo data/mix_test.wav --port 8702
@@ -22,12 +22,14 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk   # then set the addres
 ```
 
 `Tokens.kt` is generated: edit `design/tokens.json`, run `python tools/gen_tokens.py`.
-Debug builds allow cleartext `ws://` (until pairing and TLS exist, roadmap 1.2); release builds do not.
+Pairing over `--lan` uses HTTPS/WSS with SHA-256 certificate pinning (`PinnedTls.kt`); debug builds also allow cleartext `10.0.2.2` for local emulator development.
 
-## What was verified (API 35 emulator, real backend, demo clip)
+## What was verified (API 35 emulator)
 
-- Live transcript with Indonesian in white, Japanese in rose with furigana and romaji, a calm Stop pill, jump-to-live.
-- Foreground service keeps the link while the app is in the background; the notification shows a running timer and the last finished sentence; its **Stop** action stops the recording on the computer.
+- **End-to-end TLS pinning:** paired via `lmt://pair?...&fp=...` against a Python server using `src/lmt/tls.py` (self-signed ECDSA P-256), verified pinned HTTPS (`/api/pair`, `/api/sessions`, `/api/start`), pinned WSS live captions, `Settings` displaying `Encrypted (TLS pinned)` and the cert fingerprint, and `CertMismatch` fail-closed UI.
+- Live transcript with Indonesian in white, Japanese in rose with furigana and romaji, English in sky blue, a calm Stop pill, jump-to-live.
+- Foreground service keeps the link while the app is in the background; the notification shade shows the fox glyph (`ic_stat_caption`), running timer, last finished sentence, and working **Stop** action.
+- Responsive Jetpack Glance widget (`LmtWidgetReceiver`, 2×1 / 4×2 / 4×3+) and Quick Settings tile (`CaptionTileService`) registered on the emulator and verified by 5 Glance unit tests (`LmtWidgetTest`).
 
 ## Accessibility (checked on the API 35 emulator)
 
@@ -52,5 +54,5 @@ Debug builds allow cleartext `ws://` (until pairing and TLS exist, roadmap 1.2);
 - **Live Update promotion (API 36).** The code asks for it (`setRequestPromotedOngoing`, only on API 36+), but the `android-36.1` emulator image crashes SurfaceFlinger on this machine (`RegionSampling`, `hasReadColorBufferDma`, with every GPU mode tried) and the `android-37.0` image is not installed completely. Test on a real Android 16 phone or a fixed image.
 - Foreground-service type `specialUse` and Play review.
 - Local-network permission on `targetSdk 37`.
-- Freeform window at 240×320 dp, Glance widget, Quick Settings tile.
-- A real phone on Wi-Fi (needs pairing, roadmap 1.2).
+- Freeform window at 240×320 dp and placing the Glance widget / Quick Settings tile on a real Samsung One UI home screen.
+- A real phone on Wi-Fi / Tailscale (needs Tailscale running on the laptop and phone).
