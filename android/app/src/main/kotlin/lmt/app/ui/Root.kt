@@ -48,8 +48,9 @@ private val Tabs = listOf(Dest.Home, Dest.Meetings, Dest.Settings)
  */
 @Composable
 fun LmtRoot(
-    repo: Repository, debuggable: Boolean, version: String, pendingLink: PairLink?, onLinkShown: () -> Unit, onStartLive: () -> Unit,
-    debugStatus: HomeStatus? = null,
+    repo: Repository, debuggable: Boolean, version: String, pendingLink: PairLink?, onLinkShown: () -> Unit,
+    pendingOpenLive: Boolean = false, onOpenLiveHandled: () -> Unit = {},
+    onStartLive: () -> Unit, debugStatus: HomeStatus? = null,
 ) {
     var screen by rememberSaveable { mutableStateOf(Dest.Home.name) }
     var previousTab by rememberSaveable { mutableStateOf(Dest.Home.name) }
@@ -78,6 +79,7 @@ fun LmtRoot(
         },
         restore = { PairLink.parse(it) })) { mutableStateOf<PairLink?>(null) }
     LaunchedEffect(pendingLink) { if (pendingLink != null) { link = pendingLink; go(Dest.Pair); onLinkShown() } }
+    LaunchedEffect(pendingOpenLive) { if (pendingOpenLive) { go(Dest.Live); onOpenLiveHandled() } }
 
     LaunchedEffect(state.connection, state.recording, pairing) { if (state.connection == Connection.Connected && !state.recording) repo.refreshLast() }
     LaunchedEffect(current, state.connection, pairing, state.recording) {

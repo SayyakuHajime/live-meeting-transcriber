@@ -43,5 +43,26 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps a user-started live caption session from the user's own computer on screen while another app is in front" />
         </service>
+        <receiver
+            android:name=".widget.LmtWidgetReceiver"
+            android:exported="true"
+            android:label="Live Transcriber">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lmt_widget_info" />
+        </receiver>
+        <service
+            android:name=".CaptionTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_caption"
+            android:label="@string/qs_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

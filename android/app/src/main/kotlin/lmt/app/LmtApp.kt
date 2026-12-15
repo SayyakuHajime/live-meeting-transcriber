@@ -6,14 +6,20 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import lmt.app.widget.LmtWidgetStore
+import lmt.app.widget.WidgetSnapshot
 import lmt.session.Api
 import lmt.session.ApiResult
 import lmt.session.CaptionClient
@@ -57,6 +63,7 @@ sealed interface PairOutcome {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class Repository(context: Context) {
+    private val appContext = context.applicationContext
     private val store = ConnectionStore(context)
     private val api = Api()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -82,6 +89,27 @@ class Repository(context: Context) {
     val state: StateFlow<SessionState> = current
         .flatMapLatest { it?.state ?: MutableStateFlow(SessionState()) }
         .stateIn(scope, SharingStarted.Eagerly, SessionState())
+
+    init {
+        // Keep the home-screen Glance widget synced with pairing, recording, last meeting and finalized captions.
+        // Throttled to 2 s during live caption bursts so we respect the launcher's refresh budget.
+        scope.launch {
+            var prev: WidgetSnapshot? = null
+            combine(pairing, state, last) { p, s, l -> LmtWidgetStore.build(p, s, l) }
+                .distinctUntilChanged()
+                .conflate()
+                .collect { snap ->
+                    val onlyLinesChanged = prev != null &&
+                        prev!!.paired == snap.paired &&
+                        prev!!.connected == snap.connected &&
+                        prev!!.recording == snap.recording &&
+                        prev!!.lastTitle == snap.lastTitle
+                    LmtWidgetStore.saveAndRefresh(appContext, snap)
+                    prev = snap
+                    if (onlyLinesChanged) delay(2_000)
+                }
+        }
+    }
 
     private var holders = 0
 

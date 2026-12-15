@@ -22,6 +22,7 @@ import lmt.session.PairLink
 
 class MainActivity : ComponentActivity() {
     private var pendingLink by mutableStateOf<PairLink?>(null)
+    private var pendingOpenLive by mutableStateOf(false)
     /** Debug builds only: `adb shell am start -n lmt.app/.MainActivity --es lmt_status Connecting` forces a Home state for screenshots. */
     private var debugStatus by mutableStateOf<HomeStatus?>(null)
 
@@ -37,18 +38,28 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         pendingLink = linkFrom(intent)
+        pendingOpenLive = intent?.getBooleanExtra(EXTRA_OPEN_LIVE, false) == true
         debugStatus = statusFrom(intent)
         val repo = (application as LmtApp).repo
         val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         setContent {
             LmtTheme {
-                LmtRoot(repo, debuggable, version, pendingLink, onLinkShown = { pendingLink = null }, onStartLive = ::startLive, debugStatus = debugStatus)
+                LmtRoot(
+                    repo, debuggable, version, pendingLink, onLinkShown = { pendingLink = null },
+                    pendingOpenLive = pendingOpenLive, onOpenLiveHandled = { pendingOpenLive = false },
+                    onStartLive = ::startLive, debugStatus = debugStatus,
+                )
             }
         }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); linkFrom(intent)?.let { pendingLink = it }; debugStatus = statusFrom(intent) }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        linkFrom(intent)?.let { pendingLink = it }
+        if (intent.getBooleanExtra(EXTRA_OPEN_LIVE, false)) pendingOpenLive = true
+        debugStatus = statusFrom(intent)
+    }
 
     private fun statusFrom(i: Intent?): HomeStatus? = i?.getStringExtra("lmt_status")?.let { n -> HomeStatus.entries.firstOrNull { it.name.equals(n, true) } }
 
@@ -62,5 +73,9 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         else CaptionService.start(this)
+    }
+
+    companion object {
+        const val EXTRA_OPEN_LIVE = "lmt_open_live"
     }
 }
