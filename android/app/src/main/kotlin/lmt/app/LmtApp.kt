@@ -35,6 +35,8 @@ import lmt.session.SessionSummary
 import lmt.session.StandaloneLang
 import lmt.session.normalizeHost
 import lmt.session.probeFingerprint
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 /** The one place that owns the backend link. Screens and system surfaces only read [state] and call [source]. */
 class LmtApp : Application() {
@@ -72,7 +74,16 @@ class Repository(context: Context) {
     private val appContext = context.applicationContext
     private val store = ConnectionStore(context)
     private val enginePrefs = EnginePrefs(context)
-    private val api = Api()
+    /** Shared OkHttpClient connection pool & TLS session cache across REST calls and WebSockets. */
+    private val sharedHttp = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .build()
+    private val wsHttp = sharedHttp.newBuilder()
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .pingInterval(20, TimeUnit.SECONDS)
+        .build()
+    private val api = Api(sharedHttp)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val pairing = MutableStateFlow(store.load())
@@ -134,7 +145,7 @@ class Repository(context: Context) {
         current.value = when (engineMode.value) {
             EngineMode.Laptop -> {
                 val p = pairing.value ?: return
-                CaptionClient(urlFor(p.host, p.fingerprint), scope, p.token, p.fingerprint).also { it.connect() }
+                CaptionClient(urlFor(p.host, p.fingerprint), scope, p.token, p.fingerprint, baseHttp = wsHttp).also { it.connect() }
             }
             EngineMode.OnDevice -> OnDeviceCaptionSource(appContext, scope, standaloneLang.value).also { it.connect() }
             EngineMode.Cloud -> CloudCaptionSource(

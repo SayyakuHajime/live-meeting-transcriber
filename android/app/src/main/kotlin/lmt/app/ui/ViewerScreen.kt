@@ -103,6 +103,11 @@ fun ViewerScreen(state: SessionState, computer: String, textScaleIx: Int, onText
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val paragraphs = remember(state.segments) { state.paragraphs() }
+    val segIndexById = remember(state.segments) {
+        HashMap<Int, Int>(state.segments.size * 2).apply {
+            state.segments.forEachIndexed { idx, seg -> put(seg.id, idx) }
+        }
+    }
     val partials = state.partial.filterValues { it.isNotEmpty() }
     var following by remember { mutableStateOf(true) }
     val scaleIx = textScaleIx.coerceIn(0, TextScales.lastIndex)
@@ -164,8 +169,8 @@ fun ViewerScreen(state: SessionState, computer: String, textScaleIx: Int, onText
                 items(paragraphs.size, key = { paragraphs[it].key }) { i ->
                     val p = paragraphs[i]
                     ParagraphBlock(p.speaker, state.speakerName(p.speaker), p.segments, size) { seg ->
-                        // older sentences fade: the newest is full strength, then 0.88, 0.76 ... down to 0.5
-                        val fromEnd = lastIndex - state.segments.indexOfFirst { it.id == seg.id } + if (partials.isNotEmpty()) 1 else 0
+                        // older sentences fade: O(1) lookup via segIndexById instead of O(N) linear scan
+                        val fromEnd = lastIndex - (segIndexById[seg.id] ?: lastIndex) + if (partials.isNotEmpty()) 1 else 0
                         (1f - 0.12f * fromEnd).coerceAtLeast(0.5f)
                     }
                 }
@@ -279,19 +284,22 @@ private fun TopBar(state: SessionState, compact: Boolean, onBack: () -> Unit) {
     }
 }
 
-/** A slim bilingual-ink waveform (rose → paper → sky, vermilion on peaks) showing the room is being heard. */
+/** A slim bilingual-ink waveform (rose → paper → sky, vermilion on peaks) using a zero-allocation ring buffer. */
 @Composable
 private fun LevelMeter(state: SessionState, modifier: Modifier = Modifier) {
-    val history = remember { mutableStateListOf<Float>().apply { repeat(48) { add(0f) } } }
+    val ring = remember { FloatArray(48) }
+    var head by remember { mutableStateOf(0) }
     LaunchedEffect(state.micLevel, state.sysLevel, state.elapsed, state.recording) {
-        history.removeAt(0)
-        history.add(if (state.recording) maxOf(state.micLevel, state.sysLevel).toFloat().coerceIn(0f, 1f) else 0f)
+        ring[head] = if (state.recording) maxOf(state.micLevel, state.sysLevel).toFloat().coerceIn(0f, 1f) else 0f
+        head = (head + 1) % ring.size
     }
     Canvas(modifier.fillMaxWidth().height(24.dp).semantics { contentDescription = "" }) {
-        val n = history.size
+        val n = ring.size
         val gap = 3.dp.toPx()
         val bw = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
-        for ((i, v) in history.withIndex()) {
+        val curHead = head
+        for (i in 0 until n) {
+            val v = ring[(curHead + i) % n]
             val h = (3.dp.toPx() + v * (size.height - 3.dp.toPx())).coerceAtMost(size.height)
             val t = i / (n - 1f)
             val base = when {

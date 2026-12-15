@@ -158,6 +158,11 @@ fun Dome(
         Modifier.semantics { contentDescription = description }
     }
 
+    val chamberPath = remember { Path() }
+    val wavePath = remember { Path() }
+    val fillPath = remember { Path() }
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(12f, 10f)) }
+
     Box(
         modifier
             .widthIn(max = maxWidth)
@@ -204,10 +209,9 @@ fun Dome(
                 )
             }
 
-            // 3. Obsidian sound chamber body
-            val chamberPath = Path().apply {
-                addOval(androidx.compose.ui.geometry.Rect(cx - orbR, cy - orbR, cx + orbR, cy + orbR))
-            }
+            // 3. Obsidian sound chamber body (reuses pre-allocated Path — zero per-frame allocations)
+            chamberPath.reset()
+            chamberPath.addOval(androidx.compose.ui.geometry.Rect(cx - orbR, cy - orbR, cx + orbR, cy + orbR))
             if (!outline) {
                 drawCircle(
                     Brush.radialGradient(
@@ -233,58 +237,55 @@ fun Dome(
                     else -> orbR * 0.13f
                 }
 
-                // Back-to-front: sky (EN), rose (JA), paper/vermilion (ID / active voice)
-                val ribbons = listOf(
-                    RibbonSpec(
-                        color = if (muted) Tokens.paperDim.copy(alpha = 0.25f) else Tokens.sky.copy(alpha = if (outline) 0.45f else 0.72f),
-                        freq = 1.6f, speed = 1.0f, phaseOffset = 2.1f, ampScale = 0.85f, yShift = orbR * 0.12f, strokeDp = 2.4f, fillAlpha = 0.10f,
-                    ),
-                    RibbonSpec(
-                        color = if (muted) Tokens.paperDim.copy(alpha = 0.30f) else Tokens.rose.copy(alpha = if (outline) 0.55f else 0.85f),
-                        freq = 2.1f, speed = -1.3f, phaseOffset = 0.7f, ampScale = 1.05f, yShift = -orbR * 0.06f, strokeDp = 2.8f, fillAlpha = 0.13f,
-                    ),
-                    RibbonSpec(
-                        color = when {
-                            muted -> Tokens.paperDim.copy(alpha = 0.35f)
-                            live -> Tokens.vermilion.copy(alpha = 0.95f)
-                            error -> Color(0xFFFF8A80)
-                            else -> Tokens.paper.copy(alpha = if (outline) 0.60f else 0.92f)
-                        },
-                        freq = 2.6f, speed = 1.6f, phaseOffset = 0f, ampScale = 0.95f, yShift = 0f, strokeDp = 3.2f, fillAlpha = 0.12f,
-                    ),
-                )
-
-                val steps = 56
                 val left = cx - orbR
                 val span = orbR * 2f
-                for (r in ribbons) {
-                    val wave = Path()
-                    val fill = Path()
-                    for (i in 0..steps) {
-                        val u = i / steps.toFloat()
+                fun drawRibbon(color: Color, freq: Float, speed: Float, phaseOffset: Float, ampScale: Float, yShift: Float, strokeDp: Float, fillAlpha: Float) {
+                    wavePath.reset()
+                    fillPath.reset()
+                    val freqTwoPi = (2.0 * PI * freq).toFloat()
+                    val amp = baseAmp * ampScale
+                    val ph = phase * speed + phaseOffset
+                    for (i in 0..WAVE_STEPS) {
+                        val u = WAVE_U[i]
                         val x = left + u * span
-                        // Smooth Hann window so ribbons taper gracefully into the orb rim
-                        val env = sin(u * PI).toFloat().let { it * it }
-                        val y = cy + r.yShift + sin(u * PI * 2f * r.freq + phase * r.speed + r.phaseOffset).toFloat() * baseAmp * r.ampScale * env
+                        val y = cy + yShift + sin(u * freqTwoPi + ph) * amp * WAVE_HANN[i]
                         if (i == 0) {
-                            wave.moveTo(x, y)
-                            fill.moveTo(x, cy + orbR)
-                            fill.lineTo(x, y)
+                            wavePath.moveTo(x, y)
+                            fillPath.moveTo(x, cy + orbR)
+                            fillPath.lineTo(x, y)
                         } else {
-                            wave.lineTo(x, y)
-                            fill.lineTo(x, y)
+                            wavePath.lineTo(x, y)
+                            fillPath.lineTo(x, y)
                         }
                     }
-                    fill.lineTo(left + span, cy + orbR)
-                    fill.close()
+                    fillPath.lineTo(left + span, cy + orbR)
+                    fillPath.close()
                     if (!outline && !muted) {
                         drawPath(
-                            fill,
-                            Brush.verticalGradient(listOf(r.color.copy(alpha = r.fillAlpha), Color.Transparent), startY = cy - orbR * 0.4f, endY = cy + orbR),
+                            fillPath,
+                            Brush.verticalGradient(listOf(color.copy(alpha = fillAlpha), Color.Transparent), startY = cy - orbR * 0.4f, endY = cy + orbR),
                         )
                     }
-                    drawPath(wave, r.color, style = Stroke(width = r.strokeDp.dp.toPx(), cap = StrokeCap.Round))
+                    drawPath(wavePath, color, style = Stroke(width = strokeDp.dp.toPx(), cap = StrokeCap.Round))
                 }
+
+                drawRibbon(
+                    color = if (muted) Tokens.paperDim.copy(alpha = 0.25f) else Tokens.sky.copy(alpha = if (outline) 0.45f else 0.72f),
+                    freq = 1.6f, speed = 1.0f, phaseOffset = 2.1f, ampScale = 0.85f, yShift = orbR * 0.12f, strokeDp = 2.4f, fillAlpha = 0.10f,
+                )
+                drawRibbon(
+                    color = if (muted) Tokens.paperDim.copy(alpha = 0.30f) else Tokens.rose.copy(alpha = if (outline) 0.55f else 0.85f),
+                    freq = 2.1f, speed = -1.3f, phaseOffset = 0.7f, ampScale = 1.05f, yShift = -orbR * 0.06f, strokeDp = 2.8f, fillAlpha = 0.13f,
+                )
+                drawRibbon(
+                    color = when {
+                        muted -> Tokens.paperDim.copy(alpha = 0.35f)
+                        live -> Tokens.vermilion.copy(alpha = 0.95f)
+                        error -> Color(0xFFFF8A80)
+                        else -> Tokens.paper.copy(alpha = if (outline) 0.60f else 0.92f)
+                    },
+                    freq = 2.6f, speed = 1.6f, phaseOffset = 0f, ampScale = 0.95f, yShift = 0f, strokeDp = 3.2f, fillAlpha = 0.12f,
+                )
 
                 // Subtle top specular highlight on the glass rim
                 if (!outline) {
@@ -302,7 +303,7 @@ fun Dome(
                     color = Tokens.domeLine.copy(alpha = 0.85f),
                     radius = orbR,
                     center = Offset(cx, cy),
-                    style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f))),
+                    style = Stroke(width = 2.dp.toPx(), pathEffect = dashEffect),
                 )
             } else {
                 drawCircle(
@@ -346,13 +347,9 @@ fun Dome(
     }
 }
 
-private data class RibbonSpec(
-    val color: Color,
-    val freq: Float,
-    val speed: Float,
-    val phaseOffset: Float,
-    val ampScale: Float,
-    val yShift: Float,
-    val strokeDp: Float,
-    val fillAlpha: Float,
-)
+private const val WAVE_STEPS = 56
+private val WAVE_U = FloatArray(WAVE_STEPS + 1) { it / WAVE_STEPS.toFloat() }
+private val WAVE_HANN = FloatArray(WAVE_STEPS + 1) { i ->
+    val s = sin(WAVE_U[i] * PI).toFloat()
+    s * s
+}
