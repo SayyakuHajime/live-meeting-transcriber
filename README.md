@@ -3,7 +3,7 @@
 <div align="center">
   <img src="packaging/icon.png" width="120" alt="Live Meeting Transcriber icon: a seated kitsune whose tail forms a bilingual caption bubble">
   <h1>Live Meeting Transcriber</h1>
-  <p><strong>Local-first live captions with speaker labels, Japanese furigana, and phone companions — no bot ever joins your call.</strong></p>
+  <p><strong>Real-time captions for every call. No bots in the room. No audio in the cloud.</strong></p>
 
   <p>
     <a href="https://github.com/SayyakuHajime/live-meeting-transcriber/actions/workflows/ci.yml"><img src="https://github.com/SayyakuHajime/live-meeting-transcriber/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
