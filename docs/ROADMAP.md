@@ -14,7 +14,7 @@ Dates are not promised; phases are ordered by what unblocks the next one.
 
 | # | Item | Why | Done when |
 |---|---|---|---|
-| 1.1 | **Protocol document** `docs/protocol.md`: every message, field, type, and a version number sent in `state` | Three new clients will be written against it; today it only exists in the code | **Done** (`docs/protocol.md`, `state.protocol = 1`). Still open: a test that replays a recorded session against the document |
+| 1.1 | **Protocol document** `docs/protocol.md`: every message, field, type, and a version number sent in `state` | Three new clients will be written against it; today it only exists in the code | **Done** (`docs/protocol.md`, `state.protocol = 1`). The recorded replay (`protocol/fixtures/v1_replay.jsonl`) is checked against the JSON Schema (`tests/test_protocol_contract.py`) and replayed through the Rust overlay's message handler (`cargo test` in `overlay/`, 4 tests) |
 | 1.2 | **Pairing and auth** | The socket was unauthenticated and bound to 127.0.0.1. A phone could not connect safely | **Done for v1** (`src/lmt/pairing.py`, `security.guard`, `tests/test_pairing.py`, `docs/protocol.md` "Authentication"): opt-in `--lan` (Tailscale address if present, else all interfaces, with a warning), loopback needs nothing, remote clients need a per-device bearer token (SHA-256 stored), one-time 40-bit code (120 s, 5 tries, rate-limited), `lmt pair`, a "Pair phone" section with QR in Settings, device list with Revoke that closes sockets. **Not covered:** TLS and certificate pinning (traffic is plain HTTP, so use Tailscale/WireGuard or a trusted LAN), mDNS discovery, HTTPS for the web page |
 | 1.3 | **Ambient stream**: a second, throttled message (`ambient`: start time, latency, last finished sentence, speaker, recording flag) sent on each final or every 2–3 s | Android Live Updates and iOS Live Activities have refresh budgets (the iOS payload cap is 4 KB). They must not be driven by the per-token stream | **Done** (`src/lmt/ambient.py`, 5 tests). Measured in a 60 s mixed-mode run: 16 ambient messages (105–260 bytes, never closer than 2.0 s) against 299 `levels`, 35 `partial`, 15 `final`. The client runs its own timer from `started_at`, so no counter is sent |
 | 1.4 | **Design tokens** in one JSON file (colours, type scale, radii, spacing) with generators for Rust, Compose and SwiftUI | Keeps the three apps visually consistent without copying hex values around | **Done for Rust**: `design/tokens.json` → `tools/gen_tokens.py` → `overlay/src/tokens.rs`; the overlay uses it and a test fails if the generated file is stale. Kotlin and Swift generators come with the Android and iOS projects (they cannot be compiled here yet) |
@@ -67,10 +67,11 @@ Known limits: the window opens on the monitor that has the pointer or focus when
 
 | Phase | Deliverable | Depends on |
 |---|---|---|
-| A0 | **Spike (2–3 days):** capture Zoom, Meet, Teams audio with AudioPlaybackCapture on a real device. Record which apps allow it. Decide A2 from the result | none |
+| A0 | **Spike (about 1 hour of the owner's time, then a day to write up):** which meeting apps can the phone hear on the same phone? Procedure E1–E5 in [docs/on-device-asr.md](on-device-asr.md#7-experiments-for-the-owners-phone-about-an-hour) (`dumpsys audio` for playback usage, a mic-silencing test, the accessibility-service exception). Research so far: call audio (`USAGE_VOICE_COMMUNICATION`) is not capturable by ordinary apps and the mic is silenced while a call app holds it; unverified per app. Needs a real phone | none |
 | A1 | **Viewer app** over the LAN: connects to the desktop backend, shows live captions in the M3 Expressive layout (sheet, speaker cards, status header with latency chip, `HorizontalFloatingToolbar` with Copy / Aa / Settings, tonal Stop). No speech code on the phone | 1.1, 1.2, 1.4 |
 | A2 | **Surfaces:** micro-window layout for Samsung One UI Pop-up View and freeform (`resizeableActivity=true`, breakpoint `width < 320dp` or `height < 360dp`, hide the in-app opacity control in multi-window); Android 16 Live Update with chronometer and Stop/Open actions; Glance 4×2 widget as a "Start Live" launcher with the last meeting preview (no live streaming into the widget); Quick Settings tile | A1, 1.3, 1.5 |
-| A3 | **On-device ASR** (no desktop needed): whisper.cpp or sherpa-onnx with a small multilingual model. Needs a benchmark first: Indonesian + Japanese accuracy and real-time factor on a mid-range phone. large-v3-turbo is probably too heavy; `small` or distilled variants are the candidates | A0, accuracy bar agreed |
+| A3 | **On-device ASR** (no desktop needed). Research and a laptop proxy benchmark are in [docs/on-device-asr.md](on-device-asr.md) (2026-12-15): Whisper small is the only candidate good in Indonesian + Japanese + English; base is the realistic live choice; Nemotron streaming is not real-time even on a laptop CPU (RTF 1.5). Phases: **A3a** mic + Android/ML Kit recognizer baseline (about 1 week), **A3b** Whisper base draft + small refine via sherpa-onnx (3–5 weeks, needs phone benchmark), **A3c** furigana, language detection, speakers. Phone speed is an estimate (5–15× the laptop RTF) until A3b measures it | A0, accuracy bar agreed |
+| A3d | **Optional cloud engine, bring-your-own key** (decided 2026-12-15): Gemini Live transcription first, OpenAI realtime second, same `CaptionSource` interface, off by default, direct phone-to-provider calls, a warning before every cloud session. Details and exit criteria in [docs/on-device-asr.md](on-device-asr.md) section 6. It fixes the model, not the audio source: A0 still decides what the phone can hear | A3a, A0 |
 | A4 | Play Store: foreground-service and MediaProjection policy declarations, privacy policy (audio never leaves the device), Data safety form | A1–A3 |
 
 ## 6. iOS
@@ -112,7 +113,11 @@ Decided after a two-round discussion with Gemini 4 Neon (High); platform facts b
 
 ### D2 Phones need a desktop first
 
-Viewer only (A1/I1), then on-device recognition later (A3/I3).
+Viewer only (A1/I1), then on-device recognition later (A3/I3). Revised 2026-12-15: the owner wants phone-only use, so A3 is now scheduled right after the viewer and the audio-source spike; see [docs/on-device-asr.md](on-device-asr.md). The viewer stays as the high-quality mode when a laptop is available.
+
+### D6 Cloud transcription is optional, never default
+
+Decided 2026-12-15 after the owner pointed out that ChatGPT and Gemini transcribe well and this app is the nicer front end. Allowed as a third engine (A3d) with the owner's own API key, an explicit per-session privacy warning and no relay. Not allowed: reusing consumer ChatGPT/Google logins, proxying audio through our servers, or enabling it by default. Cost and free-tier reliability are shown in Settings.
 
 ### D3 Language colours
 
@@ -136,5 +141,5 @@ Android A0/A1/A2 → Windows W3 spike (do NeMo-Speech.cpp and CTranslate2 run th
 ## 8. Not planned
 
 - Running the large Whisper model on phones.
-- Cloud transcription. Audio stays on the user's devices.
+- Cloud transcription as a default or as a service we run. Audio stays on the user's devices unless the owner switches on the optional bring-your-own-key engine (A3d); we operate no server and never proxy audio. Using ChatGPT or Google subscriptions' logins as an API is also out: only official API keys.
 - Capturing meeting audio on iOS beyond what Apple exposes.
