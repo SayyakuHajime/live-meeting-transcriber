@@ -90,10 +90,10 @@ private fun words(status: HomeStatus, name: String, notice: String): Words = whe
     HomeStatus.AuthLost -> Words("Pairing was removed", "$name no longer accepts this phone. Pair again with a new code from its Settings page.")
     HomeStatus.CertMismatch -> Words("Computer certificate changed", "$name is using a new security certificate. Pair again from its Settings page to reconnect.")
     HomeStatus.TooNew -> Words("Update the app", "The transcriber on $name is newer than this app understands.")
-    HomeStatus.EngineLoading -> Words("Getting ready…", "The speech engine is loading on $name. The fox lights up when it is ready.")
+    HomeStatus.EngineLoading -> Words("Getting ready…", "The speech engine is loading on $name. The orb lights up when it is ready.")
     HomeStatus.EngineOff -> Words("Speech engine is off", "Start the transcriber on $name, then come back.")
     HomeStatus.EngineError -> Words("Speech engine problem", notice.ifEmpty { "The engine on $name reported an error. Check the computer." })
-    HomeStatus.Ready -> Words("Ready when you are", if (notice.startsWith("Start failed")) notice else "Tap the fox to start live captions")
+    HomeStatus.Ready -> Words("Ready when you are", if (notice.startsWith("Start failed")) notice else "Tap the orb to start live captions")
     HomeStatus.Recording -> Words("Live", "")
 }
 

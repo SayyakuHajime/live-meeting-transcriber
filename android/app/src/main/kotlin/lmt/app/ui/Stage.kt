@@ -13,7 +13,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -30,33 +29,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import lmt.app.R
 import lmt.session.HomeStatus
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * The stage mood for every Home state: one character (our bilingual kitsune) with a distinct
- * posture, ink aura, and kitsunebi (foxfire) rhythm for each state.
+ * The stage mood for every Home state: a living bilingual ink soundscape orb.
+ * Three flowing voice ribbons (Indonesian paper, Japanese rose, English sky) breathe inside an
+ * obsidian chamber and come alive with vermilion energy when recording.
  */
 enum class DomeMode { Idle, Live, Outline, Breathing, Sunk, Filling, Broken, Off }
 
@@ -78,8 +74,8 @@ fun rememberReducedMotion(): Boolean {
 }
 
 /**
- * Interactive Kitsune stage: our hand-drawn bilingual fox over animated rose/sky ink strokes,
- * a warm vermilion live sun-glow, orbiting kitsunebi (foxfire) sparks, and reactive audio ripples.
+ * Interactive Bilingual Ink Soundscape Orb: three organic voice ribbons (paper, rose, sky) flowing
+ * inside a circular sumi chamber, with orbiting sparks, reactive live ripples, and haptic press.
  */
 @Composable
 fun Dome(
@@ -97,44 +93,44 @@ fun Dome(
     val outline = mode == DomeMode.Outline
     val muted = mode == DomeMode.Sunk || mode == DomeMode.Off
     val error = mode == DomeMode.Broken
+    val loading = mode == DomeMode.Breathing || mode == DomeMode.Filling
 
-    val spatial = if (reduced) tween<Float>(0) else spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow)
     val smooth = if (reduced) tween<Float>(0) else tween(420)
     val liveAmt by animateFloatAsState(if (live) 1f else 0f, smooth, label = "liveAmt")
     val levelSmooth by animateFloatAsState(
         if (live) audioLevel.coerceIn(0f, 1f) else 0f,
-        if (reduced) tween(0) else spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+        if (reduced) tween(0) else spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
         label = "levelSmooth",
     )
 
-    val inf = rememberInfiniteTransition(label = "kitsuneStage")
+    val inf = rememberInfiniteTransition(label = "voiceOrb")
+    val phase by if (!reduced) inf.animateFloat(
+        0f, 2f * PI.toFloat(),
+        infiniteRepeatable(tween(if (live) 2800 else 6400, easing = LinearEasing)),
+        label = "wavePhase",
+    ) else remember { mutableFloatStateOf(0.9f) }
+
     val orbit by if (!reduced) inf.animateFloat(
         0f, 2f * PI.toFloat(),
-        infiniteRepeatable(tween(if (live) 7000 else 13000, easing = LinearEasing)),
+        infiniteRepeatable(tween(if (live) 8000 else 15000, easing = LinearEasing)),
         label = "orbit",
-    ) else remember { mutableFloatStateOf(0.8f) }
+    ) else remember { mutableFloatStateOf(1.1f) }
 
-    val floatPhase by if (!reduced) inf.animateFloat(
-        -1f, 1f,
-        infiniteRepeatable(tween(if (live) 1800 else 3200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "float",
-    ) else remember { mutableFloatStateOf(0f) }
-
-    val pulse by if (!reduced && (live || mode == DomeMode.Breathing || mode == DomeMode.Filling)) inf.animateFloat(
+    val pulse by if (!reduced && (live || loading)) inf.animateFloat(
         0f, 1f,
-        infiniteRepeatable(tween(if (live) 1600 else 2000, easing = FastOutSlowInEasing), RepeatMode.Restart),
+        infiniteRepeatable(tween(if (live) 1500 else 2100, easing = FastOutSlowInEasing), RepeatMode.Restart),
         label = "pulse",
     ) else remember { mutableFloatStateOf(0f) }
 
-    val auraTint by animateColorAsState(
+    val auraColor by animateColorAsState(
         when {
             live -> Tokens.vermilion
             error -> Color(0xFFFF6B6B)
-            muted -> Color(0xFF4A4E5A)
+            muted -> Color(0xFF454954)
             else -> Tokens.rose
         },
         if (reduced) tween(0) else tween(420),
-        label = "auraTint",
+        label = "auraColor",
     )
 
     val source = remember { MutableInteractionSource() }
@@ -162,16 +158,6 @@ fun Dome(
         Modifier.semantics { contentDescription = description }
     }
 
-    val floatDp = if (reduced || muted) 0f else floatPhase * (if (live) 5f else 3.5f)
-    val foxAlpha = when {
-        outline -> 0.72f
-        muted -> 0.45f
-        else -> 1f
-    }
-    val desatFilter = remember(muted) {
-        if (muted) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.25f) }) else null
-    }
-
     Box(
         modifier
             .widthIn(max = maxWidth)
@@ -183,126 +169,190 @@ fun Dome(
             },
         contentAlignment = Alignment.Center,
     ) {
-        // Layer 1: Bilingual dual-ink aura, vermilion live bloom, sound ripples, and orbiting kitsunebi
         Canvas(Modifier.fillMaxSize()) {
             val cx = size.width / 2f
             val cy = size.height / 2f
-            val r = size.minDimension * 0.42f
+            val orbR = size.minDimension * 0.38f
 
-            // Soft radial glow behind the kitsune
-            val glowAlpha = when {
-                live -> 0.42f + 0.18f * levelSmooth
+            // 1. Ambient outer bloom
+            val bloomAlpha = when {
+                live -> 0.42f + 0.22f * levelSmooth
+                error -> 0.28f
                 outline -> 0.14f
                 muted -> 0.08f
                 else -> 0.22f
             }
             drawCircle(
                 Brush.radialGradient(
-                    listOf(auraTint.copy(alpha = glowAlpha), auraTint.copy(alpha = glowAlpha * 0.28f), Color.Transparent),
+                    listOf(auraColor.copy(alpha = bloomAlpha), auraColor.copy(alpha = bloomAlpha * 0.22f), Color.Transparent),
                     center = Offset(cx, cy),
-                    radius = r * (1.38f + 0.12f * liveAmt),
+                    radius = orbR * (1.58f + 0.16f * liveAmt),
                 ),
-                radius = r * (1.38f + 0.12f * liveAmt),
+                radius = orbR * (1.58f + 0.16f * liveAmt),
                 center = Offset(cx, cy),
             )
 
-            // Colliding bilingual ink brush strokes: rose (Japanese) + sky (English)
-            val inkAlpha = when {
-                muted -> 0.16f
-                outline -> 0.24f
-                live -> 0.52f
-                else -> 0.34f
-            }
-            rotate(degrees = -16f + sin(orbit) * 4f, pivot = Offset(cx, cy)) {
-                val rosePath = Path().apply {
-                    moveTo(cx - r * 0.92f, cy + r * 0.28f)
-                    quadraticTo(cx - r * 0.22f, cy - r * 0.72f, cx + r * 0.82f, cy - r * 0.24f)
-                }
-                drawPath(
-                    rosePath,
-                    Brush.horizontalGradient(listOf(Color.Transparent, Tokens.rose.copy(alpha = inkAlpha), Tokens.vermilion.copy(alpha = inkAlpha * 0.9f), Color.Transparent)),
-                    style = Stroke(width = r * 0.26f, cap = StrokeCap.Round),
-                )
-            }
-            rotate(degrees = 14f + cos(orbit) * 4f, pivot = Offset(cx, cy)) {
-                val skyPath = Path().apply {
-                    moveTo(cx - r * 0.84f, cy - r * 0.18f)
-                    quadraticTo(cx + r * 0.18f, cy + r * 0.76f, cx + r * 0.92f, cy + r * 0.12f)
-                }
-                drawPath(
-                    skyPath,
-                    Brush.horizontalGradient(listOf(Color.Transparent, Tokens.sky.copy(alpha = inkAlpha * 0.9f), Color(0xFF4B7BB8).copy(alpha = inkAlpha * 0.7f), Color.Transparent)),
-                    style = Stroke(width = r * 0.22f, cap = StrokeCap.Round),
-                )
-            }
-
-            // Enso-style framing ring (dashed when unpaired/cert-changed, solid crisp glow when live)
-            val ringR = r * 0.94f
-            if (outline) {
-                drawCircle(
-                    color = Tokens.domeLine.copy(alpha = 0.75f),
-                    radius = ringR,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 12f))),
-                )
-            } else {
-                drawCircle(
-                    color = if (live) Tokens.vermilion.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.12f),
-                    radius = ringR,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = if (live) 2.2.dp.toPx() else 1.2.dp.toPx()),
-                )
-            }
-
-            // Expanding pulse ring when live, connecting, or loading engine
+            // 2. Expanding concentric ripples when live or connecting
             if (pulse > 0.01f && !reduced) {
-                val expand = ringR + r * (0.36f * pulse + 0.12f * levelSmooth)
-                val ringColor = if (live) Tokens.vermilion else Tokens.rose
+                val expand = orbR + orbR * (0.48f * pulse + 0.14f * levelSmooth)
+                val rippleColor = if (live) Tokens.vermilion else Tokens.rose
                 drawCircle(
-                    color = ringColor.copy(alpha = (1f - pulse) * (if (live) 0.55f else 0.35f)),
+                    color = rippleColor.copy(alpha = (1f - pulse) * (if (live) 0.55f else 0.32f)),
                     radius = expand,
                     center = Offset(cx, cy),
                     style = Stroke(width = 2.dp.toPx()),
                 )
             }
 
-            // Three orbiting kitsunebi (foxfire) sparks: rose (JA), sky (EN), paper (ID)
+            // 3. Obsidian sound chamber body
+            val chamberPath = Path().apply {
+                addOval(androidx.compose.ui.geometry.Rect(cx - orbR, cy - orbR, cx + orbR, cy + orbR))
+            }
+            if (!outline) {
+                drawCircle(
+                    Brush.radialGradient(
+                        listOf(
+                            if (live) Color(0xFF2A1412) else Color(0xFF1A1B21),
+                            Color(0xFF0E0F13),
+                        ),
+                        center = Offset(cx, cy - orbR * 0.25f),
+                        radius = orbR * 1.15f,
+                    ),
+                    radius = orbR,
+                    center = Offset(cx, cy),
+                )
+            }
+
+            // 4. Three living bilingual voice ribbons clipped neatly inside the orb
+            clipPath(chamberPath) {
+                val baseAmp = when {
+                    muted -> orbR * 0.03f
+                    outline -> orbR * 0.07f
+                    live -> orbR * (0.20f + 0.24f * levelSmooth)
+                    loading -> orbR * 0.14f
+                    else -> orbR * 0.13f
+                }
+
+                // Back-to-front: sky (EN), rose (JA), paper/vermilion (ID / active voice)
+                val ribbons = listOf(
+                    RibbonSpec(
+                        color = if (muted) Tokens.paperDim.copy(alpha = 0.25f) else Tokens.sky.copy(alpha = if (outline) 0.45f else 0.72f),
+                        freq = 1.6f, speed = 1.0f, phaseOffset = 2.1f, ampScale = 0.85f, yShift = orbR * 0.12f, strokeDp = 2.4f, fillAlpha = 0.10f,
+                    ),
+                    RibbonSpec(
+                        color = if (muted) Tokens.paperDim.copy(alpha = 0.30f) else Tokens.rose.copy(alpha = if (outline) 0.55f else 0.85f),
+                        freq = 2.1f, speed = -1.3f, phaseOffset = 0.7f, ampScale = 1.05f, yShift = -orbR * 0.06f, strokeDp = 2.8f, fillAlpha = 0.13f,
+                    ),
+                    RibbonSpec(
+                        color = when {
+                            muted -> Tokens.paperDim.copy(alpha = 0.35f)
+                            live -> Tokens.vermilion.copy(alpha = 0.95f)
+                            error -> Color(0xFFFF8A80)
+                            else -> Tokens.paper.copy(alpha = if (outline) 0.60f else 0.92f)
+                        },
+                        freq = 2.6f, speed = 1.6f, phaseOffset = 0f, ampScale = 0.95f, yShift = 0f, strokeDp = 3.2f, fillAlpha = 0.12f,
+                    ),
+                )
+
+                val steps = 56
+                val left = cx - orbR
+                val span = orbR * 2f
+                for (r in ribbons) {
+                    val wave = Path()
+                    val fill = Path()
+                    for (i in 0..steps) {
+                        val u = i / steps.toFloat()
+                        val x = left + u * span
+                        // Smooth Hann window so ribbons taper gracefully into the orb rim
+                        val env = sin(u * PI).toFloat().let { it * it }
+                        val y = cy + r.yShift + sin(u * PI * 2f * r.freq + phase * r.speed + r.phaseOffset).toFloat() * baseAmp * r.ampScale * env
+                        if (i == 0) {
+                            wave.moveTo(x, y)
+                            fill.moveTo(x, cy + orbR)
+                            fill.lineTo(x, y)
+                        } else {
+                            wave.lineTo(x, y)
+                            fill.lineTo(x, y)
+                        }
+                    }
+                    fill.lineTo(left + span, cy + orbR)
+                    fill.close()
+                    if (!outline && !muted) {
+                        drawPath(
+                            fill,
+                            Brush.verticalGradient(listOf(r.color.copy(alpha = r.fillAlpha), Color.Transparent), startY = cy - orbR * 0.4f, endY = cy + orbR),
+                        )
+                    }
+                    drawPath(wave, r.color, style = Stroke(width = r.strokeDp.dp.toPx(), cap = StrokeCap.Round))
+                }
+
+                // Subtle top specular highlight on the glass rim
+                if (!outline) {
+                    drawCircle(
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent), startY = cy - orbR, endY = cy),
+                        radius = orbR,
+                        center = Offset(cx, cy),
+                    )
+                }
+            }
+
+            // 5. Crisp orb border ring (dashed when unpaired/cert-changed, luminous vermilion when live)
+            if (outline) {
+                drawCircle(
+                    color = Tokens.domeLine.copy(alpha = 0.85f),
+                    radius = orbR,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f))),
+                )
+            } else {
+                drawCircle(
+                    Brush.sweepGradient(
+                        listOf(
+                            if (live) Tokens.vermilion else Tokens.rose.copy(alpha = 0.65f),
+                            if (live) Tokens.rose else Tokens.sky.copy(alpha = 0.55f),
+                            if (live) Tokens.vermilion.copy(alpha = 0.8f) else Tokens.paper.copy(alpha = 0.35f),
+                            if (live) Tokens.vermilion else Tokens.rose.copy(alpha = 0.65f),
+                        ),
+                        center = Offset(cx, cy),
+                    ),
+                    radius = orbR,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = if (live) 2.6.dp.toPx() else 1.6.dp.toPx()),
+                )
+            }
+
+            // 6. Three orbiting language sparks (rose JA, sky EN, paper/vermilion ID)
             if (!muted) {
                 val sparks = listOf(
-                    Triple(0f, Tokens.rose, 5.dp.toPx()),
-                    Triple(2.1f, Tokens.sky, 4.5.dp.toPx()),
-                    Triple(4.2f, if (live) Tokens.vermilion else Tokens.paper, 4.dp.toPx()),
+                    Triple(0f, Tokens.rose, 4.5.dp.toPx()),
+                    Triple(2.1f, Tokens.sky, 4.dp.toPx()),
+                    Triple(4.2f, if (live) Tokens.vermilion else Tokens.paper, 3.8.dp.toPx()),
                 )
                 for ((offset, color, radiusPx) in sparks) {
                     val angle = orbit + offset
-                    val dist = ringR * (1.06f + 0.06f * sin(angle * 2f))
+                    val dist = orbR * (1.16f + 0.05f * sin(angle * 2f))
                     val sx = cx + cos(angle) * dist
-                    val sy = cy + sin(angle) * dist * 0.86f
-                    val alpha = if (outline) 0.45f else if (live) 0.95f else 0.72f
+                    val sy = cy + sin(angle) * dist * 0.92f
+                    val a = if (outline) 0.45f else if (live) 0.95f else 0.72f
                     drawCircle(
-                        Brush.radialGradient(listOf(color.copy(alpha = alpha * 0.55f), Color.Transparent), center = Offset(sx, sy), radius = radiusPx * 2.8f),
+                        Brush.radialGradient(listOf(color.copy(alpha = a * 0.5f), Color.Transparent), center = Offset(sx, sy), radius = radiusPx * 2.8f),
                         radius = radiusPx * 2.8f,
                         center = Offset(sx, sy),
                     )
-                    drawCircle(color.copy(alpha = alpha), radius = radiusPx, center = Offset(sx, sy))
+                    drawCircle(color.copy(alpha = a), radius = radiusPx, center = Offset(sx, sy))
                 }
             }
         }
-
-        // Layer 2: The hand-drawn Kitsune mascot, floating gently and scaling subtly with audio
-        Image(
-            painter = painterResource(R.drawable.ic_launcher_foreground),
-            contentDescription = null,
-            colorFilter = desatFilter,
-            modifier = Modifier
-                .fillMaxSize(0.86f)
-                .graphicsLayer {
-                    translationY = floatDp.dp.toPx()
-                    val audioBoost = 1f + levelSmooth * 0.055f + liveAmt * 0.03f
-                    scaleX = audioBoost
-                    scaleY = audioBoost
-                    alpha = foxAlpha
-                },
-        )
     }
 }
+
+private data class RibbonSpec(
+    val color: Color,
+    val freq: Float,
+    val speed: Float,
+    val phaseOffset: Float,
+    val ampScale: Float,
+    val yShift: Float,
+    val strokeDp: Float,
+    val fillAlpha: Float,
+)
