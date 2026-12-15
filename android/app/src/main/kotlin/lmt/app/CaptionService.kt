@@ -50,7 +50,7 @@ class CaptionService : Service() {
             ACTION_STOP_RECORDING -> repo.control(false)
             ACTION_QUIT -> { stopSelf(); return START_NOT_STICKY }
         }
-        if (repo.pairing.value == null) { stopSelf(); return START_NOT_STICKY }       // nothing to follow
+        if (repo.pairing.value == null && repo.engineMode.value == lmt.session.EngineMode.Laptop) { stopSelf(); return START_NOT_STICKY }       // nothing to follow
         if (job == null) {
             promote(Ui(Connection.Connecting, false, "", 0L))
             repo.acquire()

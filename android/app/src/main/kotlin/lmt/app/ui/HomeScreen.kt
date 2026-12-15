@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import lmt.app.LastMeeting
 import lmt.app.Pairing
+import lmt.session.CloudProvider
+import lmt.session.EngineMode
 import lmt.session.HomeStatus
 import lmt.session.SessionState
 
@@ -98,15 +100,22 @@ private fun words(status: HomeStatus, name: String, notice: String): Words = whe
 }
 
 @Composable
-fun HomeScreen(status: HomeStatus, pairing: Pairing?, state: SessionState, last: LastMeeting?, notice: String, actions: HomeActions) {
+fun HomeScreen(
+    status: HomeStatus, pairing: Pairing?, state: SessionState, last: LastMeeting?, notice: String, actions: HomeActions,
+    engineMode: EngineMode = EngineMode.Laptop, cloudProvider: CloudProvider = CloudProvider.Gemini,
+) {
     val (widthDp, heightDp) = windowDp()
-    val name = pairing?.name?.ifEmpty { pairing.host } ?: "your computer"
+    val name = when (engineMode) {
+        EngineMode.OnDevice -> "this phone"
+        EngineMode.Cloud -> cloudProvider.label
+        EngineMode.Laptop -> pairing?.name?.ifEmpty { pairing.host } ?: "your computer"
+    }
     val w = words(status, name, notice)
     val sideBySide = widthDp >= 600 && heightDp < 760 || widthDp >= 840
     val compact = heightDp < 480 || widthDp < 340
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-        val showMeetingRow = status !in setOf(HomeStatus.NotPaired, HomeStatus.Unreachable, HomeStatus.AuthLost, HomeStatus.CertMismatch, HomeStatus.Connecting, HomeStatus.TooNew)
+        val showMeetingRow = engineMode == EngineMode.Laptop && status !in setOf(HomeStatus.NotPaired, HomeStatus.Unreachable, HomeStatus.AuthLost, HomeStatus.CertMismatch, HomeStatus.Connecting, HomeStatus.TooNew)
         val boxHeight = maxHeight
         val gutter = if (maxWidth < 360.dp) 16.dp else 24.dp
         // the dome is about 42% of the window height (never wider than the window), so it fills tall screens and shrinks on short ones
@@ -117,7 +126,7 @@ fun HomeScreen(status: HomeStatus, pairing: Pairing?, state: SessionState, last:
             // min height = the window, so the quiet meeting row sits at the bottom. The dome sits at a fixed height under the top line,
             // so it stays put when the state (and the amount of text below it) changes.
             Column(Modifier.fillMaxWidth().heightIn(min = boxHeight), verticalArrangement = Arrangement.SpaceBetween) {
-                TopLine(status, pairing, name, state, Modifier.padding(top = if (compact) 8.dp else 16.dp))
+                TopLine(status, pairing, name, state, engineMode, cloudProvider, Modifier.padding(top = if (compact) 8.dp else 16.dp))
                 // The stage sits in the middle of the free space between the top line and the meeting row, so a short state
                 // (ready, connecting) is balanced and a tall one (pairing steps, checklist) simply scrolls.
                 if (sideBySide) Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -148,14 +157,19 @@ private fun StageDome(status: HomeStatus, state: SessionState, a: HomeActions, m
 }
 
 @Composable
-private fun TopLine(status: HomeStatus, pairing: Pairing?, name: String, state: SessionState, modifier: Modifier) {
+private fun TopLine(status: HomeStatus, pairing: Pairing?, name: String, state: SessionState, engineMode: EngineMode, cloudProvider: CloudProvider, modifier: Modifier) {
     val live = status == HomeStatus.Recording
     val bad = status in setOf(HomeStatus.Unreachable, HomeStatus.AuthLost, HomeStatus.CertMismatch, HomeStatus.EngineError, HomeStatus.TooNew)
     val dot = when { live -> Tokens.vermilion; bad -> MaterialTheme.colorScheme.error; status == HomeStatus.Ready -> Tokens.paper; else -> Tokens.paperDim.copy(alpha = 0.6f) }
     Row(modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(7.dp).background(dot, CircleShape))
         Spacer(Modifier.width(8.dp))
-        val label = if (pairing == null) "Live Transcriber" else (if (live) "Live · " else "") + computerLabel(name, pairing.host)
+        val sourceText = when (engineMode) {
+            EngineMode.OnDevice -> "On this phone · Offline"
+            EngineMode.Cloud -> "Cloud · ${cloudProvider.label}"
+            EngineMode.Laptop -> if (pairing == null) "Live Transcriber" else computerLabel(name, pairing.host)
+        }
+        val label = (if (live) "Live · " else "") + sourceText
         Text(label, style = MaterialTheme.typography.bodyMedium, color = Tokens.paperDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         val lang = languageShort(state.language)
         Spacer(Modifier.width(12.dp))
@@ -238,7 +252,7 @@ private fun LastLines(state: SessionState, centered: Boolean) {
 
 /** Language codes for the top line: the engine reports `mix`, `en-US`, `ja-JP` or `auto`. */
 fun languageShort(language: String): String = when (language) {
-    "mix" -> "ID · JA · EN"; "en-US" -> "EN"; "ja-JP" -> "JA"; "auto" -> "AUTO"; else -> language.uppercase().take(8)
+    "mix" -> "ID · JA · EN"; "id-ID", "id" -> "ID"; "en-US", "en" -> "EN"; "ja-JP", "ja" -> "JA"; "auto" -> "AUTO"; else -> language.uppercase().take(8)
 }
 
 fun langColor(lang: String): Color = when (lang) { "ja" -> Tokens.rose; "en" -> Tokens.sky; else -> Tokens.paper }

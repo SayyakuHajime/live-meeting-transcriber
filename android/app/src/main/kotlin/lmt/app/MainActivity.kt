@@ -29,6 +29,11 @@ class MainActivity : ComponentActivity() {
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) CaptionService.start(this)       // without the permission there is no visible notification; the app still works
     }
+    private var pendingMicAction: (() -> Unit)? = null
+    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val action = pendingMicAction; pendingMicAction = null
+        if (granted) action?.invoke()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,7 +53,7 @@ class MainActivity : ComponentActivity() {
                 LmtRoot(
                     repo, debuggable, version, pendingLink, onLinkShown = { pendingLink = null },
                     pendingOpenLive = pendingOpenLive, onOpenLiveHandled = { pendingOpenLive = false },
-                    onStartLive = ::startLive, debugStatus = debugStatus,
+                    onStartLive = ::startLive, onEnsureMic = ::ensureMic, debugStatus = debugStatus,
                 )
             }
         }
@@ -73,6 +78,16 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         else CaptionService.start(this)
+    }
+
+    /** Standalone on-device and cloud modes read the phone's microphone directly. */
+    private fun ensureMic(onGranted: () -> Unit) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            onGranted()
+        } else {
+            pendingMicAction = onGranted
+            askMic.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
 
     companion object {

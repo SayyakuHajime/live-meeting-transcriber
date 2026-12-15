@@ -29,12 +29,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import lmt.app.PairOutcome
 import lmt.app.Pairing
+import lmt.session.CloudProvider
+import lmt.session.EngineMode
 import lmt.session.HomeStatus
+import lmt.session.StandaloneLang
 import lmt.session.groupFingerprint
 
 /** Settings as a typed list: label in mono, value in the body face, hairlines between. Same language as every other page. */
@@ -44,15 +48,93 @@ fun SettingsScreen(
     pairing: Pairing?, status: HomeStatus, language: String, version: String, debuggable: Boolean,
     textScaleIx: Int, onTextScale: (Int) -> Unit, onPairAgain: () -> Unit, onUnpair: () -> Unit,
     onUpdateHost: suspend (String) -> PairOutcome = { PairOutcome.Failed("Not available") },
+    engineMode: EngineMode = EngineMode.Laptop, onEngineMode: (EngineMode) -> Unit = {},
+    standaloneLang: StandaloneLang = StandaloneLang.Indonesian, onStandaloneLang: (StandaloneLang) -> Unit = {},
+    cloudProvider: CloudProvider = CloudProvider.Gemini, onCloudProvider: (CloudProvider) -> Unit = {},
+    cloudHasKey: Boolean = false, onSaveCloudKey: (String) -> Unit = {},
 ) {
     var confirm by remember { mutableStateOf(false) }
     var editHost by remember { mutableStateOf(false) }
     var hostDraft by remember(pairing?.host) { mutableStateOf(pairing?.host.orEmpty()) }
     var hostBusy by remember { mutableStateOf(false) }
     var hostError by remember { mutableStateOf("") }
+    var apiKeyDraft by remember(cloudProvider) { mutableStateOf("") }
+    var keySavedMsg by remember(cloudProvider) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     PaperPage {
         ScreenHeader("Live Transcriber", "Settings")
+
+        Section("Transcription engine")
+        MicroLabel("Where speech is recognised", Modifier.padding(bottom = 10.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (m in EngineMode.entries) ChoiceChip(m.label, m == engineMode) { onEngineMode(m) }
+        }
+        Spacer(Modifier.height(10.dp))
+        when (engineMode) {
+            EngineMode.Laptop -> Text(
+                "Uses your paired computer (Whisper mixed ID/JA/EN + furigana). Best accuracy; audio stays on your devices.",
+                style = MaterialTheme.typography.bodyMedium, color = Tokens.paperDim,
+            )
+            EngineMode.OnDevice -> {
+                Text(
+                    "Uses this phone's built-in offline speech recognizer (microphone). Works with no laptop running; audio never leaves this phone.",
+                    style = MaterialTheme.typography.bodyMedium, color = Tokens.paperDim,
+                )
+                Spacer(Modifier.height(14.dp))
+                MicroLabel("Language", Modifier.padding(bottom = 8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (l in StandaloneLang.entries) ChoiceChip(l.label, l == standaloneLang) { onStandaloneLang(l) }
+                }
+            }
+            EngineMode.Cloud -> {
+                Text(
+                    "Optional bring-your-own-key mode. Calls the provider directly from this phone with a privacy warning before every session.",
+                    style = MaterialTheme.typography.bodyMedium, color = Tokens.paperDim,
+                )
+                Spacer(Modifier.height(14.dp))
+                MicroLabel("Provider", Modifier.padding(bottom = 8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (p in CloudProvider.entries) ChoiceChip(p.label, p == cloudProvider) { onCloudProvider(p) }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(cloudProvider.costNote, style = MaterialTheme.typography.bodySmall, color = Tokens.paperDim)
+                Spacer(Modifier.height(12.dp))
+                MicroLabel("Language", Modifier.padding(bottom = 8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (l in StandaloneLang.entries) ChoiceChip(l.label, l == standaloneLang) { onStandaloneLang(l) }
+                }
+                Spacer(Modifier.height(14.dp))
+                FactRow("API key", if (cloudHasKey) "Stored (encrypted)" else "Not set")
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = apiKeyDraft, onValueChange = { apiKeyDraft = it; keySavedMsg = "" },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    label = { Text("${cloudProvider.label} API key") },
+                    placeholder = { Text(if (cloudHasKey) "Enter new key to replace" else "Paste your API key") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Tokens.paper, unfocusedTextColor = Tokens.paper,
+                        focusedBorderColor = Tokens.paper, unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
+                        focusedLabelColor = Tokens.paper, unfocusedLabelColor = Tokens.paperDim, cursorColor = Tokens.rose,
+                    ),
+                )
+                Spacer(Modifier.height(10.dp))
+                PaperButton(
+                    if (apiKeyDraft.isBlank() && cloudHasKey) "Clear stored key" else "Save API key",
+                    {
+                        onSaveCloudKey(apiKeyDraft)
+                        keySavedMsg = if (apiKeyDraft.isBlank()) "Key cleared" else "Key encrypted and saved"
+                        apiKeyDraft = ""
+                    },
+                    Modifier.fillMaxWidth(),
+                    primary = !cloudHasKey,
+                )
+                if (keySavedMsg.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    MicroLabel(keySavedMsg, color = Tokens.rose)
+                }
+            }
+        }
 
         Section("Computer")
         if (pairing == null) {

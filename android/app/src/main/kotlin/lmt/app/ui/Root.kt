@@ -9,11 +9,13 @@ import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
@@ -22,11 +24,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import lmt.app.Repository
 import lmt.session.Connection
+import lmt.session.EngineMode
 import lmt.session.HomeStatus
 import lmt.session.PairLink
 import lmt.session.homeStatus
@@ -50,14 +54,19 @@ private val Tabs = listOf(Dest.Home, Dest.Meetings, Dest.Settings)
 fun LmtRoot(
     repo: Repository, debuggable: Boolean, version: String, pendingLink: PairLink?, onLinkShown: () -> Unit,
     pendingOpenLive: Boolean = false, onOpenLiveHandled: () -> Unit = {},
-    onStartLive: () -> Unit, debugStatus: HomeStatus? = null,
+    onStartLive: () -> Unit, onEnsureMic: ((() -> Unit) -> Unit) = { it() }, debugStatus: HomeStatus? = null,
 ) {
     var screen by rememberSaveable { mutableStateOf(Dest.Home.name) }
     var previousTab by rememberSaveable { mutableStateOf(Dest.Home.name) }
     var meetingId by rememberSaveable { mutableStateOf("") }
+    var pendingCloudStart by remember { mutableStateOf<(() -> Unit)?>(null) }
     val current = Dest.valueOf(screen)
     val state by repo.state.collectAsState()
     val pairing by repo.pairing.collectAsState()
+    val engineMode by repo.engineMode.collectAsState()
+    val standaloneLang by repo.standaloneLang.collectAsState()
+    val cloudProvider by repo.cloudProvider.collectAsState()
+    val cloudHasKey by repo.cloudHasKey.collectAsState()
     val authLost by repo.authLost.collectAsState()
     val certMismatch by repo.certMismatch.collectAsState()
     val last by repo.last.collectAsState()
@@ -65,9 +74,24 @@ fun LmtRoot(
     val meetings by repo.meetings.collectAsState()
     val detail by repo.detail.collectAsState()
     val textScale by repo.textScale.collectAsState()
-    val status = (if (debuggable) debugStatus else null) ?: homeStatus(pairing != null, authLost, state, certMismatch)
+    val standalone = engineMode != EngineMode.Laptop
+    val status = (if (debuggable) debugStatus else null) ?: homeStatus(pairing != null, authLost, state, certMismatch, standalone = standalone)
 
     fun go(d: Dest) { if (d in Tabs) previousTab = d.name; screen = d.name }
+
+    /** Starts a caption session respecting mic permissions and the mandatory per-session Cloud privacy warning (D6). */
+    fun requestStart(openLiveAfter: Boolean) {
+        val launchSession = {
+            onStartLive()
+            repo.control(true)
+            if (openLiveAfter) go(Dest.Live)
+        }
+        when (engineMode) {
+            EngineMode.Laptop -> launchSession()
+            EngineMode.OnDevice -> onEnsureMic(launchSession)
+            EngineMode.Cloud -> pendingCloudStart = { onEnsureMic(launchSession) }
+        }
+    }
 
     // A deep link always opens the pairing screen so the user confirms it.
     var link by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.Saver<PairLink?, String>(
@@ -121,7 +145,7 @@ fun LmtRoot(
     ) {
         when (current) {
             Dest.Home -> HomeScreen(status, pairing, state, last, state.notice.ifEmpty { notice }, HomeActions(
-                onStart = { onStartLive(); repo.control(true); go(Dest.Live) },
+                onStart = { requestStart(openLiveAfter = true) },
                 onOpenLive = { go(Dest.Live) },
                 onStop = { repo.control(false) },
                 onPair = { link = null; go(Dest.Pair) },
@@ -129,18 +153,40 @@ fun LmtRoot(
                 onSettings = { go(Dest.Settings) },
                 onMeetings = { go(Dest.Meetings) },
                 onDevHost = if (debuggable) ({ repo.useEmulatorHost() }) else null,
-            ))
+            ), engineMode = engineMode, cloudProvider = cloudProvider)
             Dest.Meetings -> MeetingsScreen(status, pairing?.name.orEmpty(), meetings, onRefresh = repo::refreshMeetings, onPair = { link = null; go(Dest.Pair) },
                 onOpen = { id -> meetingId = id; repo.openMeeting(id); previousTab = Dest.Meetings.name; screen = Dest.Meeting.name })
             Dest.Meeting -> MeetingDetailScreen(detail, meetingId, textScale, onBack = { go(Dest.Meetings) }, onRetry = { repo.openMeeting(meetingId) }, export = repo::export)
-            Dest.Settings -> SettingsScreen(pairing, status, state.language, version, debuggable, textScale, repo::setTextScale,
-                onPairAgain = { link = null; go(Dest.Pair) }, onUnpair = { repo.unpair(); go(Dest.Home) }, onUpdateHost = repo::updateHost)
+            Dest.Settings -> SettingsScreen(
+                pairing, status, state.language, version, debuggable, textScale, repo::setTextScale,
+                onPairAgain = { link = null; go(Dest.Pair) }, onUnpair = { repo.unpair(); go(Dest.Home) }, onUpdateHost = repo::updateHost,
+                engineMode = engineMode, onEngineMode = repo::setEngineMode,
+                standaloneLang = standaloneLang, onStandaloneLang = repo::setStandaloneLang,
+                cloudProvider = cloudProvider, onCloudProvider = repo::setCloudProvider,
+                cloudHasKey = cloudHasKey, onSaveCloudKey = repo::saveCloudApiKey,
+            )
             Dest.Live -> ViewerScreen(if (notice.isNotEmpty() && state.notice.isEmpty()) state.copy(notice = notice, noticeIsError = true) else state, pairing?.name.orEmpty(),
-                textScale, repo::setTextScale, onBack = { go(Dest.valueOf(previousTab)) }, onStart = { onStartLive(); repo.control(true) }, onStop = { repo.control(false) })
+                textScale, repo::setTextScale, onBack = { go(Dest.valueOf(previousTab)) }, onStart = { requestStart(openLiveAfter = false) }, onStop = { repo.control(false) })
             Dest.Pair -> PairScreen(link,
                 onProbe = repo::probeHost,
                 onPair = { host, code, id, fp -> repo.pair(host, code, id, Build.MODEL ?: "Android phone", fp) },
                 onBack = { go(Dest.valueOf(previousTab)) }, onDone = { link = null; go(Dest.Home) })
         }
+    }
+
+    // Mandatory per-session privacy warning before sending microphone audio to a cloud provider (Roadmap D6 / A3d).
+    pendingCloudStart?.let { proceed ->
+        AlertDialog(
+            onDismissRequest = { pendingCloudStart = null },
+            containerColor = Tokens.sumiRaised, titleContentColor = Tokens.paper, textContentColor = Tokens.paperDim,
+            title = { Text("Send audio to ${cloudProvider.label}?", style = MaterialTheme.typography.headlineSmall) },
+            text = { Text("${cloudProvider.privacyNote}\n\n${cloudProvider.costNote}") },
+            confirmButton = {
+                TextButton({ pendingCloudStart = null; proceed() }) { Text("Start cloud session", color = Tokens.vermilion) }
+            },
+            dismissButton = {
+                TextButton({ pendingCloudStart = null }) { Text("Cancel", color = Tokens.paper) }
+            },
+        )
     }
 }

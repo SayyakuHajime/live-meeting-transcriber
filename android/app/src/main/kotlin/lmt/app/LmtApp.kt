@@ -18,15 +18,21 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import lmt.app.engine.CloudCaptionSource
+import lmt.app.engine.EnginePrefs
+import lmt.app.engine.OnDeviceCaptionSource
 import lmt.app.widget.LmtWidgetStore
 import lmt.app.widget.WidgetSnapshot
 import lmt.session.Api
 import lmt.session.ApiResult
 import lmt.session.CaptionClient
 import lmt.session.CaptionSource
+import lmt.session.CloudProvider
+import lmt.session.EngineMode
 import lmt.session.ProbeResult
 import lmt.session.SessionState
 import lmt.session.SessionSummary
+import lmt.session.StandaloneLang
 import lmt.session.normalizeHost
 import lmt.session.probeFingerprint
 
@@ -65,10 +71,15 @@ sealed interface PairOutcome {
 class Repository(context: Context) {
     private val appContext = context.applicationContext
     private val store = ConnectionStore(context)
+    private val enginePrefs = EnginePrefs(context)
     private val api = Api()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val pairing = MutableStateFlow(store.load())
+    val engineMode = MutableStateFlow(enginePrefs.loadMode())
+    val standaloneLang = MutableStateFlow(enginePrefs.loadLang())
+    val cloudProvider = MutableStateFlow(enginePrefs.loadProvider())
+    val cloudHasKey = MutableStateFlow(enginePrefs.loadApiKey(cloudProvider.value).isNotBlank())
     /** The computer answered 401: pairing was revoked there. Cleared by pairing again. */
     val authLost = MutableStateFlow(false)
     /** The computer presented a certificate with a different SHA-256 fingerprint: fail closed until re-paired. */
@@ -117,11 +128,47 @@ class Repository(context: Context) {
     @Synchronized fun acquire() { if (holders++ == 0 || current.value == null) connect() }
     @Synchronized fun release() { if (holders > 0 && --holders == 0) disconnect() }
 
-    /** (Re)open the link to the paired computer; also the Retry button. */
+    /** (Re)open the active caption source (Laptop, On-device, or Cloud). */
     fun connect() {
-        val p = pairing.value ?: return
         current.value?.disconnect()
-        current.value = CaptionClient(urlFor(p.host, p.fingerprint), scope, p.token, p.fingerprint).also { it.connect() }
+        current.value = when (engineMode.value) {
+            EngineMode.Laptop -> {
+                val p = pairing.value ?: return
+                CaptionClient(urlFor(p.host, p.fingerprint), scope, p.token, p.fingerprint).also { it.connect() }
+            }
+            EngineMode.OnDevice -> OnDeviceCaptionSource(appContext, scope, standaloneLang.value).also { it.connect() }
+            EngineMode.Cloud -> CloudCaptionSource(
+                scope, cloudProvider.value, enginePrefs.loadApiKey(cloudProvider.value), standaloneLang.value
+            ).also { it.connect() }
+        }
+    }
+
+    fun setEngineMode(mode: EngineMode) {
+        if (engineMode.value == mode) return
+        enginePrefs.saveMode(mode)
+        engineMode.value = mode
+        notice.value = ""
+        disconnect(); connect()
+    }
+
+    fun setStandaloneLang(lang: StandaloneLang) {
+        enginePrefs.saveLang(lang)
+        standaloneLang.value = lang
+        if (engineMode.value != EngineMode.Laptop) { disconnect(); connect() }
+    }
+
+    fun setCloudProvider(provider: CloudProvider) {
+        enginePrefs.saveProvider(provider)
+        cloudProvider.value = provider
+        cloudHasKey.value = enginePrefs.loadApiKey(provider).isNotBlank()
+        if (engineMode.value == EngineMode.Cloud) { disconnect(); connect() }
+    }
+
+    fun saveCloudApiKey(key: String) {
+        val p = cloudProvider.value
+        enginePrefs.saveApiKey(p, key)
+        cloudHasKey.value = enginePrefs.loadApiKey(p).isNotBlank()
+        if (engineMode.value == EngineMode.Cloud) { disconnect(); connect() }
     }
 
     fun disconnect() { current.value?.disconnect(); current.value = null }
@@ -178,15 +225,29 @@ class Repository(context: Context) {
         disconnect(); store.clear(); pairing.value = null; authLost.value = false; certMismatch.value = false; last.value = null; notice.value = ""; meetings.value = MeetingsState.Idle
     }
 
-    /** Start/stop through the documented HTTP endpoints: the server picks the default mic and speaker monitor. */
+    /** Start/stop recording on whichever engine is active (Laptop HTTP, On-device SpeechRecognizer, or Cloud WebSocket). */
     fun control(start: Boolean) {
-        val p = pairing.value ?: return
-        scope.launch {
-            when (val r = api.control(p.host, p.token, start, p.fingerprint)) {
-                is ApiResult.Unauthorized -> authLost.value = true
-                is ApiResult.CertMismatch -> certMismatch.value = true
-                is ApiResult.Failed -> if (start) notice.value = "Start failed: ${friendly(r.message)}"
-                is ApiResult.Ok -> notice.value = ""
+        when (engineMode.value) {
+            EngineMode.OnDevice -> {
+                if (current.value !is OnDeviceCaptionSource) connect()
+                val src = current.value as? OnDeviceCaptionSource ?: return
+                if (start) src.startRecording() else src.stopRecording()
+            }
+            EngineMode.Cloud -> {
+                if (current.value !is CloudCaptionSource) connect()
+                val src = current.value as? CloudCaptionSource ?: return
+                if (start) src.startRecording() else src.stopRecording()
+            }
+            EngineMode.Laptop -> {
+                val p = pairing.value ?: return
+                scope.launch {
+                    when (val r = api.control(p.host, p.token, start, p.fingerprint)) {
+                        is ApiResult.Unauthorized -> authLost.value = true
+                        is ApiResult.CertMismatch -> certMismatch.value = true
+                        is ApiResult.Failed -> if (start) notice.value = "Start failed: ${friendly(r.message)}"
+                        is ApiResult.Ok -> notice.value = ""
+                    }
+                }
             }
         }
     }
