@@ -1,18 +1,17 @@
 # App icon
 
-Chosen: **subtitled rec-disc** (round 3, `design/icon/round3/`): a red live-recording dome, which is also the Hinomaru sun, sliced by a white caption bar and a rose reading bar. The owner rejected the furigana crown (round 2, `neon-round2.md`) and asked for a complete redo; Gemini 4 Neon produced five new concepts in `round3/round3.md` and this one ranked first (best at 24 px, one-colour layer holds). Known risk: out of context it can read as a sunrise.
+Chosen: **bilingual dual-ink** (round 7, Gemini 4 Neon). A seated kitsune whose sweeping tail and body form a speech bubble holding three caption lines and a red LIVE light, over two colliding ink strokes: warm rose-red for Japanese, cool sky-blue for English. The art is hand drawn SVG in `design/icon/source/` (`bg.svg`, `fg.svg`, `mono.svg`); `python tools/gen_icons.py` turns it into every output (Android adaptive icon with a real background layer, foreground, monochrome layer and the notification glyph; desktop/AppImage SVG and PNG). A test fails if the outputs are out of date.
 
-Earlier rounds (rejected): the furigana crown, and the waveform `b_wave` below.
+How it got here (each round in its own folder, kept as the record):
 
-| Concept | Verdict |
-|---|---|
-| `a_bubble` speech bubble with lines and a live dot | clear, but reads as a chat app |
-| **`b_wave`** waveform over caption lines | **chosen**: says "speech becomes text", and refines the existing desktop icon (bars plus a caption line), so nothing is thrown away |
-| `c_frame` video frame with a subtitle pill | reads as a bank card at small sizes |
-| `d_pair` two overlapping bubbles | generic chat icon, no link to audio |
+| Round | Folder | Outcome |
+|---|---|---|
+| 1-2 | `variants/`, `neon-round2.md` | waveform, then furigana crown: rejected as "just geometry" |
+| 3 | `round3/` | red dome over caption bars: rejected, no character |
+| 4 | `round4/` | six characterful concepts (kitsune, tanuki, lantern, crane, hanko, enso): kitsune liked |
+| 5 | `round5/` | kitsune revamps; the curled fox around a red sun was rejected because it looks like the Firefox logo; the speech-bubble fox won |
+| 6 | `round6/` | refined the bubble fox so it stops looking like a sprite; the bold kamon silhouette (variant A) won |
+| 7 | `round7/`, `round7-ds/` | splash backgrounds; Neon's "bilingual dual-ink" won over DeepSeek V4.1 Flash's alternative |
 
-Checked: circle and squircle masks, the one-colour themed-icon layer, and the 24 px notification glyph magnified 8x. 
+Known trade-offs: the fox gets small at 24 px, where the notification glyph is the bubble-and-fox silhouette without the splash; the themed (monochrome) layer drops the splash by design.
 
-Notification glyph: the same shape on a 24 dp canvas; checked on the API 35 emulator (launcher icon, status/notification shade).
-
-`python tools/gen_icons.py` produces every file from one geometry and the colours in `tokens.json`: Android adaptive icon (foreground, monochrome, background), `ic_stat_caption`, `packaging/icon.svg/png`, `design/icon/icon.svg` and `icon-512.png`. A test fails if they are out of date. `make_variants.py` and `variants/` are the exploration record only.

@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs>
+    <radialGradient id="c2-bg" cx="62" cy="40" r="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1F2B"/>
+      <stop offset="100%" stop-color="#0E0F13"/>
+    </radialGradient>
+    <linearGradient id="c2-fur" x1="28" y1="44" x2="68" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FCF9F4"/>
+      <stop offset="68%" stop-color="#F3F0EA"/>
+      <stop offset="100%" stop-color="#D9D0C2"/>
+    </linearGradient>
+    <radialGradient id="c2-glow-red" cx="77.5" cy="43.5" r="14.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0483E" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#F0483E" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="c2-glow-rose" cx="60" cy="34" r="13" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F5B8B0" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#F5B8B0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="c2-flame-red" x1="76" y1="53" x2="79" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#CE2921"/>
+      <stop offset="52%" stop-color="#F0483E"/>
+      <stop offset="100%" stop-color="#FF9285"/>
+    </linearGradient>
+    <linearGradient id="c2-flame-rose" x1="59" y1="46" x2="62" y2="21" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DC9087"/>
+      <stop offset="58%" stop-color="#F5B8B0"/>
+      <stop offset="100%" stop-color="#FDE3DF"/>
+    </linearGradient>
+    <linearGradient id="c2-flame-sky" x1="44" y1="46" x2="46" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#689BD8"/>
+      <stop offset="58%" stop-color="#9CC4F2"/>
+      <stop offset="100%" stop-color="#D7E8FC"/>
+    </linearGradient>
+    <linearGradient id="c2-scarf" x1="30" y1="74" x2="60" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6A9CD6"/>
+      <stop offset="100%" stop-color="#9CC4F2"/>
+    </linearGradient>
+  </defs>
+
+  <rect id="bg" width="108" height="108" fill="url(#c2-bg)"/>
+
+  <g id="fg">
+    <!-- Atmospheric spirit-flame glows -->
+    <circle cx="77.5" cy="43.5" r="14.0" fill="url(#c2-glow-red)"/>
+    <circle cx="60.0" cy="34.0" r="12.5" fill="url(#c2-glow-rose)"/>
+
+    <!-- Foxfire 1 (Left/Sky): Organic licking spirit flame cradling crisp English 'A' -->
+    <path d="M 46.8 24.4
+      C 44.6 28.4, 48.2 31.8, 50.2 35.6
+      C 51.8 38.8, 50.4 43.2, 46.6 44.4
+      C 42.6 45.6, 38.6 42.8, 38.4 38.4
+      C 38.2 34.0, 41.4 31.0, 43.0 27.6
+      C 44.0 25.6, 45.6 24.2, 46.8 24.4 Z" fill="url(#c2-flame-sky)"/>
+    <path d="M 44.5 34.4 L 41.6 41.4 L 43.2 41.4 L 43.8 39.8 L 45.4 39.8 L 46.0 41.4 L 47.6 41.4 L 44.7 34.4 Z M 44.1 38.5 L 44.6 36.8 L 45.1 38.5 Z" fill="#0E0F13" fill-rule="evenodd"/>
+
+    <!-- Foxfire 2 (Center/Rose): Organic S-curved dancing flame cradling Japanese hiragana 'あ' -->
+    <path d="M 63.0 21.8
+      C 60.0 26.2, 64.8 30.2, 67.2 34.8
+      C 69.0 38.6, 67.4 44.0, 62.6 45.6
+      C 57.6 47.2, 52.6 43.6, 52.4 38.2
+      C 52.2 32.8, 56.2 29.2, 58.2 25.2
+      C 59.4 22.8, 61.4 21.4, 63.0 21.8 Z" fill="url(#c2-flame-rose)"/>
+    <path d="M 56.2 35.0 C 58.4 34.4, 61.2 34.0, 63.8 34.0 C 64.4 34.0, 64.4 35.3, 63.6 35.4 C 61.2 35.5, 58.6 35.9, 56.5 36.4 C 55.8 36.6, 55.6 35.2, 56.2 35.0 Z" fill="#0E0F13"/>
+    <path d="M 59.4 32.2 C 60.3 32.0, 60.9 32.6, 60.7 33.6 C 60.1 36.8, 60.0 39.6, 60.6 42.2 C 60.8 43.0, 59.4 43.4, 59.1 42.4 C 58.5 39.6, 58.7 36.4, 59.3 33.0 C 59.3 32.5, 59.4 32.3, 59.4 32.2 Z" fill="#0E0F13"/>
+    <path d="M 62.8 36.6 C 63.8 37.4, 64.4 39.0, 64.0 40.6 C 63.4 42.4, 61.6 43.4, 59.8 43.2 C 59.1 43.1, 59.3 41.9, 60.1 41.9 C 61.4 42.0, 62.3 41.3, 62.6 40.2 C 62.9 39.0, 62.3 37.9, 61.0 37.7 C 59.2 37.5, 57.2 39.0, 57.2 40.6 C 57.2 41.3, 57.8 41.6, 58.5 41.2 C 59.8 40.4, 60.9 38.8, 61.5 37.1 C 61.8 36.3, 63.0 36.7, 62.7 37.6 C 61.9 40.0, 60.4 41.8, 58.6 42.6 C 57.1 43.3, 55.7 42.2, 55.8 40.4 C 55.9 38.0, 58.4 36.2, 61.2 36.4 C 61.8 36.4, 62.4 36.5, 62.8 36.6 Z" fill="#0E0F13"/>
+
+    <!-- Foxfire 3 (Right/Vermilion): Dancing S-curved LIVE spirit flame with clean gap from rose flame -->
+    <path d="M 80.4 32.8
+      C 77.8 36.8, 82.2 40.6, 83.4 44.6
+      C 84.6 48.4, 82.4 53.0, 78.2 53.8
+      C 73.8 54.8, 70.0 51.4, 70.2 46.8
+      C 70.4 42.2, 74.2 39.2, 76.2 35.6
+      C 77.4 33.4, 79.0 32.4, 80.4 32.8 Z" fill="url(#c2-flame-red)"/>
+    <path d="M 77.8 41.2 C 77.0 43.6, 79.6 45.6, 79.6 48.4 C 79.6 50.4, 78.2 51.4, 76.4 51.2 C 74.6 51.0, 73.6 49.4, 74.0 47.4 C 74.4 45.2, 76.6 43.4, 77.8 41.2 Z" fill="#FFD6CE"/>
+    <!-- Floating ruby furigana embers -->
+    <circle cx="81.6" cy="29.8" r="1.7" fill="#F0483E"/>
+    <circle cx="52.4" cy="24.6" r="1.4" fill="#F5B8B0"/>
+
+    <!-- Back ear cleanly tucked to the upper-left -->
+    <path d="M 33.6 47.6 C 32.2 42.4, 32.6 37.2, 35.2 33.8 C 37.6 37.0, 39.4 42.2, 39.4 48.2 Z" fill="#D9D0C2"/>
+    <path d="M 35.2 33.8 C 36.4 35.4, 37.6 37.6, 38.4 40.0 C 36.4 39.8, 34.4 40.4, 32.8 41.6 C 32.8 38.6, 33.8 35.6, 35.2 33.8 Z" fill="#D2352D"/>
+
+    <!-- Sleek mystical Kitsune profile tucked comfortably inside the 72dp safe circle -->
+    <path d="M 28.6 36.2
+      C 34.4 38.6, 39.8 44.4, 42.6 51.0
+      C 49.8 51.4, 58.2 54.4, 68.0 58.6
+      C 70.2 59.6, 70.8 61.2, 69.4 62.4
+      C 65.6 65.8, 59.0 68.4, 52.0 69.4
+      C 53.4 73.2, 55.0 77.2, 57.0 81.0
+      C 48.8 83.8, 37.6 82.8, 30.8 77.4
+      C 26.8 74.0, 25.2 69.0, 26.2 64.2
+      C 24.4 63.4, 23.6 62.0, 24.0 60.6
+      C 26.2 59.6, 28.2 58.4, 29.8 56.8
+      C 27.2 55.8, 25.4 54.4, 24.6 52.6
+      C 27.2 51.2, 29.6 49.4, 31.2 47.0
+      C 28.2 43.2, 26.8 39.4, 27.4 36.8
+      C 27.6 36.0, 28.1 36.0, 28.6 36.2 Z" fill="url(#c2-fur)"/>
+
+    <!-- Vermilion parabolic ear tip -->
+    <path d="M 28.6 36.2 C 31.8 37.4, 34.8 40.0, 37.6 43.4 C 34.4 43.8, 31.2 44.8, 28.8 46.4 C 27.4 43.4, 26.8 39.6, 27.4 36.8 C 27.6 36.0, 28.1 36.0, 28.6 36.2 Z" fill="#F0483E"/>
+
+    <!-- Acoustic parabolic inner ear dish -->
+    <path d="M 30.8 44.6 C 34.4 46.2, 37.6 49.4, 38.6 53.6 C 35.6 54.4, 32.8 54.0, 31.2 52.6 C 29.8 49.8, 29.8 47.0, 30.8 44.6 Z" fill="#F5B8B0"/>
+    <path d="M 33.0 47.8 C 34.8 48.8, 36.4 50.6, 36.6 52.2 C 35.2 52.4, 34.0 52.0, 33.0 51.0 C 32.4 49.8, 32.4 48.6, 33.0 47.8 Z" fill="#F0483E"/>
+
+    <!-- Graceful curved neck sash & vermilion knot -->
+    <path d="M 30.0 75.8 C 37.2 79.4, 47.0 79.4, 55.6 76.6 C 56.4 78.2, 56.8 79.8, 57.2 81.2 C 48.4 84.0, 37.2 83.0, 30.0 77.6 Z" fill="url(#c2-scarf)"/>
+    <path d="M 45.4 77.2 C 47.4 76.4, 49.8 76.8, 51.2 78.4 C 49.4 79.8, 47.0 80.0, 45.0 78.8 Z" fill="#F0483E"/>
+
+    <!-- Kumadori vermilion eyeliner + clever upward-glancing fox eye -->
+    <path d="M 40.0 57.6 C 44.2 55.4, 49.4 55.6, 53.6 58.0 C 49.6 59.4, 44.8 60.2, 40.4 59.6 C 39.0 59.4, 39.0 58.0, 40.0 57.6 Z" fill="#F0483E"/>
+    <path d="M 45.2 57.8 C 48.2 56.0, 52.0 56.4, 54.4 58.4 C 52.0 60.2, 48.2 60.4, 45.2 59.2 C 44.4 58.8, 44.4 58.2, 45.2 57.8 Z" fill="#0E0F13"/>
+    <circle cx="51.0" cy="58.2" r="1.0" fill="#F3F0EA"/>
+
+    <!-- Sharp fox nose & subtle sly smile -->
+    <path d="M 67.4 58.4 C 69.2 58.4, 70.6 59.8, 70.2 61.6 C 69.6 62.6, 68.0 62.8, 67.0 61.8 C 66.2 61.0, 66.2 58.4, 67.4 58.4 Z" fill="#0E0F13"/>
+    <path d="M 53.4 65.8 C 57.6 66.4, 62.2 65.6, 65.8 63.4 C 66.4 63.0, 67.0 63.8, 66.4 64.4 C 62.6 67.2, 57.6 68.0, 53.0 67.0 C 52.2 66.8, 52.5 65.6, 53.4 65.8 Z" fill="#0E0F13"/>
+  </g>
+</svg>

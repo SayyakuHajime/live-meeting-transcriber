@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <rect id="bg" width="108" height="108" fill="#0E0F13"/>
+  <g id="fg">
+    <!-- Far ear (single soft structural shadow plane) -->
+    <path d="M 42.2 36.2
+      L 47.0 26.8
+      C 47.6 25.8, 48.6 26.0, 48.8 27.0
+      L 48.2 38.2 Z" fill="#D5CFC3"/>
+
+    <!-- Unified Kamon silhouette: upright Inari fox + graceful calligraphic S-curve tail framing a crisp negative-space speech bubble -->
+    <path d="M 38.0 26.2
+      C 38.6 25.2, 39.6 25.4, 40.2 26.4
+      L 45.4 36.4
+      C 49.0 37.2, 52.6 38.6, 55.2 40.4
+      C 56.0 41.0, 55.8 42.0, 54.8 42.6
+      C 51.6 44.4, 47.8 45.2, 44.2 45.4
+      C 43.4 50.8, 43.4 58.0, 44.6 64.4
+      C 42.2 67.0, 40.2 69.4, 38.8 72.0
+      C 42.8 71.4, 46.8 70.0, 50.2 67.8
+      L 66.8 67.8
+      C 72.2 67.8, 75.4 64.2, 75.4 58.2
+      L 75.4 54.4
+      C 75.4 48.4, 72.2 44.8, 66.8 44.4
+      C 63.8 44.2, 61.4 42.8, 59.8 40.4
+      C 63.8 36.8, 69.2 35.2, 74.6 36.8
+      C 80.6 38.6, 84.0 45.4, 84.0 55.2
+      C 84.0 70.2, 73.6 81.4, 56.6 81.4
+      L 41.2 81.4
+      C 32.8 81.4, 26.8 75.2, 26.8 66.0
+      C 26.8 57.4, 29.8 49.4, 33.4 42.0
+      C 33.2 36.2, 34.8 30.6, 38.0 26.2 Z" fill="#F3F0EA"/>
+
+    <!-- Structural shadow plane where seated haunch tucks smoothly behind sweeping tail base -->
+    <path d="M 38.8 72.0
+      C 42.8 71.4, 46.8 70.0, 50.2 67.8
+      L 54.4 67.8
+      C 51.4 74.4, 46.8 79.2, 40.8 81.4
+      L 38.2 81.4
+      C 36.6 78.6, 37.0 74.8, 38.8 72.0 Z" fill="#D5CFC3"/>
+
+    <!-- Single vermilion fox accent: sleek tapered calligraphic brush tip on the tail -->
+    <path d="M 59.8 40.4
+      C 63.8 36.8, 69.2 35.2, 74.6 36.8
+      C 71.8 39.2, 69.8 41.8, 68.8 44.6
+      C 65.2 44.6, 62.0 43.2, 59.8 40.4 Z" fill="#F0483E"/>
+
+    <!-- Parallel-angled ear ridge & calm narrow kitsune eye -->
+    <path d="M 38.8 30.4 L 41.8 36.2 C 40.6 36.6, 39.2 36.4, 38.2 35.6 Z" fill="#0E0F13"/>
+    <path d="M 40.2 40.6 C 42.6 39.6, 45.4 39.8, 47.6 41.0 C 45.4 42.0, 42.6 42.0, 40.2 41.2 C 39.6 41.0, 39.6 40.8, 40.2 40.6 Z" fill="#0E0F13"/>
+
+    <!-- Negative-space speech bubble contents: LIVE dot + JA rose + EN sky (optically centered) -->
+    <circle cx="53.2" cy="52.8" r="2.9" fill="#F0483E"/>
+    <rect x="58.8" y="50.5" width="12.4" height="4.6" rx="2.3" fill="#F5B8B0"/>
+    <rect x="50.3" y="58.5" width="18.6" height="4.6" rx="2.3" fill="#9CC4F2"/>
+  </g>
+</svg>

@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs>
+    <radialGradient id="c3-bg" cx="54" cy="48" r="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1B1D28"/>
+      <stop offset="100%" stop-color="#0E0F13"/>
+    </radialGradient>
+    <linearGradient id="c3-mask" x1="36" y1="22" x2="68" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FCF9F4"/>
+      <stop offset="68%" stop-color="#F3F0EA"/>
+      <stop offset="100%" stop-color="#DFD7CA"/>
+    </linearGradient>
+    <linearGradient id="c3-red" x1="32" y1="24" x2="72" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF655A"/>
+      <stop offset="100%" stop-color="#D43028"/>
+    </linearGradient>
+    <radialGradient id="c3-glow" cx="32.4" cy="66.5" r="11.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0483E" stop-opacity="0.50"/>
+      <stop offset="100%" stop-color="#F0483E" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="c3-dot" cx="32.4" cy="66.2" r="4.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFB2A8"/>
+      <stop offset="48%" stop-color="#F0483E"/>
+      <stop offset="100%" stop-color="#BA241D"/>
+    </radialGradient>
+  </defs>
+
+  <rect id="bg" width="108" height="108" fill="url(#c3-bg)"/>
+
+  <g id="fg">
+    <!-- Upper ceremonial Kitsune-men (fox mask), tilted ~8 deg for sharp editorial attitude -->
+    <path d="M 35.6 25.4
+      C 40.2 27.6, 45.0 33.2, 47.4 38.8
+      C 50.8 37.8, 54.6 37.4, 58.0 37.8
+      C 60.4 31.4, 64.6 25.4, 68.8 22.8
+      C 70.0 22.0, 71.2 23.0, 71.2 24.4
+      C 71.2 30.8, 70.2 38.0, 68.8 43.8
+      C 73.2 46.6, 76.8 50.4, 79.4 54.4
+      C 71.0 56.2, 62.0 57.0, 53.0 57.2
+      C 44.0 57.4, 34.8 56.8, 26.8 55.2
+      C 28.6 50.6, 31.4 46.4, 35.0 43.2
+      C 33.4 37.4, 33.0 31.4, 33.8 26.6
+      C 34.0 25.4, 34.8 25.0, 35.6 25.4 Z" fill="url(#c3-mask)"/>
+
+    <!-- Vermilion lacquer ear tips -->
+    <path d="M 35.6 25.4 C 38.2 26.8, 41.0 29.8, 43.2 33.4 C 40.2 34.0, 36.8 35.2, 34.0 36.8 C 33.4 33.2, 33.4 29.6, 33.8 26.6 C 34.0 25.4, 34.8 25.0, 35.6 25.4 Z" fill="url(#c3-red)"/>
+    <path d="M 68.8 22.8 C 70.0 22.0, 71.2 23.0, 71.2 24.4 C 71.2 27.8, 70.8 31.4, 70.2 34.8 C 67.6 32.8, 64.6 31.4, 61.6 30.8 C 63.8 27.2, 66.4 24.4, 68.8 22.8 Z" fill="url(#c3-red)"/>
+
+    <!-- Rose inner ear hollows -->
+    <path d="M 36.8 35.6 C 39.4 36.8, 42.0 39.8, 43.0 43.4 C 40.4 44.2, 38.4 44.8, 36.6 46.0 C 35.8 42.4, 35.8 38.8, 36.8 35.6 Z" fill="#F5B8B0"/>
+    <path d="M 67.6 33.6 C 67.2 37.6, 66.2 41.4, 64.4 44.4 C 62.4 42.8, 60.4 41.8, 58.6 41.4 C 60.8 38.0, 64.2 34.8, 67.6 33.6 Z" fill="#F5B8B0"/>
+
+    <!-- Slender ceremonial forehead flame-crest (Hoju) -->
+    <path d="M 52.8 40.4 C 54.2 42.8, 55.2 45.2, 54.8 47.4 C 54.5 48.8, 53.6 49.4, 52.6 49.4 C 51.6 49.4, 50.8 48.8, 50.6 47.4 C 50.4 45.2, 51.4 42.8, 52.8 40.4 Z" fill="#F0483E"/>
+
+    <!-- Sweeping crimson kumadori eye wings (cleanly hugging outer temples) -->
+    <path d="M 30.8 49.2 C 34.6 47.4, 39.6 48.2, 43.8 50.8 C 40.0 51.2, 35.6 51.6, 31.2 51.4 C 29.8 51.3, 29.8 49.6, 30.8 49.2 Z" fill="#F0483E"/>
+    <path d="M 75.0 46.6 C 71.0 45.4, 66.0 46.8, 62.2 49.8 C 66.0 49.8, 70.4 49.8, 74.8 48.8 C 76.2 48.5, 76.0 47.0, 75.0 46.6 Z" fill="#F0483E"/>
+
+    <!-- Fierce, clever almond fox-mask eyes peering directly over the live caption strip -->
+    <path d="M 34.6 51.6 C 38.4 49.6, 43.8 50.4, 47.2 53.4 C 43.8 54.8, 38.4 54.6, 34.6 53.0 C 33.6 52.6, 33.6 52.0, 34.6 51.6 Z" fill="#0E0F13"/>
+    <path d="M 71.4 49.4 C 67.6 48.0, 62.2 49.2, 59.0 52.4 C 62.4 53.4, 67.8 52.8, 71.4 50.8 C 72.4 50.3, 72.4 49.7, 71.4 49.4 Z" fill="#0E0F13"/>
+
+    <!-- LIVE CAPTION STRIP cleanly crossing the dark void (generous breathing room inside 72dp circle!) -->
+    <circle cx="32.4" cy="66.5" r="11.0" fill="url(#c3-glow)"/>
+    <circle cx="32.4" cy="66.2" r="4.0" fill="url(#c3-dot)"/>
+
+    <!-- Floating rose furigana ruby brush-ticks -->
+    <path d="M 41.8 60.4 C 44.6 59.8, 47.6 59.8, 50.2 60.2 C 50.4 61.1, 49.8 61.7, 49.0 61.7 C 46.6 61.5, 44.0 61.5, 41.8 61.8 C 41.0 61.8, 41.0 60.5, 41.8 60.4 Z" fill="#F5B8B0"/>
+    <path d="M 55.2 60.0 C 58.6 59.6, 62.0 59.6, 65.0 60.0 C 65.2 60.9, 64.6 61.5, 63.8 61.5 C 61.2 61.3, 58.2 61.3, 55.4 61.5 C 54.6 61.5, 54.6 60.1, 55.2 60.0 Z" fill="#F5B8B0"/>
+    <path d="M 69.6 59.9 C 72.2 59.6, 74.6 59.8, 76.8 60.2 C 77.0 61.1, 76.4 61.7, 75.6 61.6 C 73.8 61.3, 71.6 61.2, 69.8 61.3 C 69.0 61.3, 69.0 60.0, 69.6 59.9 Z" fill="#F5B8B0"/>
+
+    <!-- Organic calligraphic rose Japanese caption stroke -->
+    <path d="M 40.4 65.2 C 51.8 63.8, 65.6 63.6, 79.4 64.4 C 81.2 64.6, 81.0 67.2, 79.0 67.5 C 65.4 68.6, 51.8 68.8, 40.6 68.2 C 39.0 68.1, 39.0 65.4, 40.4 65.2 Z" fill="#F5B8B0"/>
+
+    <!-- Organic calligraphic sky-blue English translation stroke -->
+    <path d="M 40.6 72.2 C 50.4 71.4, 60.4 71.4, 70.2 72.0 C 71.8 72.1, 71.6 74.7, 69.8 75.0 C 60.2 75.7, 50.4 75.7, 40.8 75.1 C 39.2 75.0, 39.2 72.3, 40.6 72.2 Z" fill="#9CC4F2"/>
+
+    <!-- Sharp white porcelain fox-mask chin & sleek nose tip completing the mask -->
+    <path d="M 45.6 78.6 C 51.2 79.0, 57.4 78.8, 63.0 78.0 C 60.2 81.8, 57.4 84.6, 55.2 85.4 C 54.4 85.7, 53.6 85.7, 52.8 85.4 C 50.6 84.4, 48.0 81.8, 45.6 78.6 Z" fill="url(#c3-mask)"/>
+    <path d="M 52.4 79.6 C 53.6 79.3, 55.0 79.3, 56.0 79.8 C 56.2 80.5, 55.2 82.0, 54.2 82.2 C 53.2 82.2, 52.0 80.6, 52.4 79.6 Z" fill="#0E0F13"/>
+  </g>
+</svg>

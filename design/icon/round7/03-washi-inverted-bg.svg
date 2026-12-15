@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="w_fiber" x1="16%" y1="16%" x2="84%" y2="84%">
+      <stop offset="0%" stop-color="#D6CEC0"/>
+      <stop offset="100%" stop-color="#B6AD9E"/>
+    </linearGradient>
+    <linearGradient id="w_wash" x1="20%" y1="16%" x2="84%" y2="86%">
+      <stop offset="0%" stop-color="#F8F5EF"/>
+      <stop offset="56%" stop-color="#F3F0EA"/>
+      <stop offset="100%" stop-color="#E5DED1"/>
+    </linearGradient>
+  </defs>
+  <g id="bg">
+    <!-- Sumi ink ground stays visibly anchored around the 72dp circle perimeter on light themes -->
+    <rect width="108" height="108" fill="#0E0F13"/>
+
+    <!-- Soft feathered mulberry-fiber under-layer (extends 2-4u past torn paper edge, no sharp spikes) -->
+    <path d="M 27.6 32.8
+      L 30.8 25.4 C 33.4 20.6, 38.4 18.0, 44.2 19.2
+      L 48.6 17.4 C 53.6 17.8, 56.6 22.0, 57.6 27.2
+      L 62.8 29.2 C 69.2 28.4, 76.4 28.6, 81.8 32.6
+      L 85.4 37.8 C 90.4 42.6, 92.6 50.6, 91.2 59.4
+      L 93.4 66.2 C 91.8 73.6, 86.2 79.4, 79.4 82.4
+      L 73.8 86.8 C 66.4 89.2, 58.2 88.4, 50.6 88.8
+      L 42.8 90.4 C 34.4 89.8, 26.8 85.6, 22.4 79.2
+      L 17.8 73.6 C 15.6 66.4, 16.4 58.2, 19.8 51.2
+      L 18.8 44.6 C 21.2 39.4, 24.4 36.2, 27.6 32.8 Z" fill="url(#w_fiber)"/>
+
+    <!-- Hero hand-torn washi paper-wash sheet hugging the dark fox silhouette closely
+         so bold sumi #0E0F13 arcs stay visible at NW, NE, SW, SE inside the 72dp circle! -->
+    <path d="M 29.8 34.2
+      L 32.6 27.4 C 35.0 22.6, 39.4 20.6, 44.8 21.6
+      L 49.0 20.2 C 53.0 21.2, 54.8 25.0, 55.6 30.4
+      L 61.6 32.4 C 68.4 31.2, 75.2 31.8, 80.2 35.6
+      L 83.6 40.6 C 88.0 45.2, 89.6 52.4, 88.4 60.4
+      L 89.8 66.4 C 87.8 72.8, 83.2 77.6, 76.8 80.2
+      L 71.8 84.4 C 65.2 86.6, 57.6 85.8, 50.4 86.2
+      L 43.2 87.4 C 35.8 87.0, 29.2 83.4, 24.8 77.6
+      L 20.6 72.4 C 18.6 65.8, 19.4 58.2, 22.4 51.6
+      L 21.8 45.4 C 24.0 40.8, 26.8 37.6, 29.8 34.2 Z" fill="url(#w_wash)"/>
+
+    <!-- Subtle warm ink-wash brushstroke grain across the paper surface -->
+    <path d="M 24.2 52.8 C 25.4 44.6, 28.8 37.8, 33.8 32.2 C 30.6 39.2, 28.4 46.2, 27.4 54.0 Z" fill="#E3DCD0"/>
+    <path d="M 85.2 55.6 C 84.4 65.4, 79.8 74.2, 71.8 80.2 C 79.2 76.6, 84.6 69.8, 87.2 60.8 Z" fill="#DDD5C6"/>
+
+    <!-- Detached torn deckle paper scraps & dry-brush wash smears in the 108x108 bleed -->
+    <path d="M 11.4 38.2 C 13.8 35.6, 17.4 34.8, 19.8 36.4 C 18.2 39.2, 15.2 40.8, 11.8 41.2 Z" fill="#D6CEC0"/>
+    <path d="M 88.6 25.4 C 92.2 23.6, 95.8 23.8, 97.6 26.2 C 94.8 28.4, 91.6 29.2, 88.2 28.8 Z" fill="#F3F0EA"/>
+    <path d="M 92.8 76.4 C 95.6 77.8, 97.6 80.4, 97.4 83.2 C 94.4 82.8, 91.8 81.2, 90.2 78.6 Z" fill="#D6CEC0"/>
+    <path d="M 13.4 80.6 C 16.4 81.4, 18.8 83.4, 19.8 86.0 C 16.8 86.2, 14.0 85.0, 12.0 82.8 Z" fill="#F3F0EA"/>
+    <path d="M 57.6 13.8 C 60.8 12.6, 64.2 13.2, 66.0 15.4 C 63.2 17.0, 60.0 17.4, 57.0 16.6 Z" fill="#D6CEC0"/>
+    <path d="M 55.4 93.4 C 58.6 92.8, 61.6 93.8, 63.2 96.0 C 60.2 97.2, 57.2 97.2, 54.6 96.0 Z" fill="#F3F0EA"/>
+
+    <!-- Delicate paper-wash droplets & vermilion hanko-seal flecks -->
+    <circle cx="71.6" cy="22.8" r="1.9" fill="#F3F0EA"/>
+    <circle cx="77.2" cy="20.4" r="1.1" fill="#D6CEC0"/>
+    <circle cx="22.6" cy="24.2" r="1.8" fill="#F3F0EA"/>
+    <circle cx="17.4" cy="20.6" r="1.1" fill="#D6CEC0"/>
+    <circle cx="95.4" cy="49.2" r="1.6" fill="#F3F0EA"/>
+    <circle cx="85.8" cy="88.6" r="1.8" fill="#F3F0EA"/>
+    <circle cx="29.4" cy="94.2" r="1.6" fill="#D6CEC0"/>
+    <circle cx="10.2" cy="61.6" r="1.5" fill="#F3F0EA"/>
+    <circle cx="38.2" cy="12.2" r="1.5" fill="#F3F0EA"/>
+    <circle cx="81.4" cy="26.4" r="1.4" fill="#F0483E"/>
+    <circle cx="23.2" cy="75.8" r="1.3" fill="#F0483E"/>
+  </g>
+</svg>

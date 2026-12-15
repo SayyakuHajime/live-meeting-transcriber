@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <rect id="bg" width="108" height="108" fill="#0E0F13"/>
+  <g id="fg">
+    <!-- Seated Inari guardian torso + sweeping S-curve tail framing the right-side negative-space speech bubble -->
+    <path d="M 59.6 40.4
+      C 63.6 36.8, 69.2 35.2, 74.6 36.8
+      C 80.6 38.6, 84.0 45.4, 84.0 55.2
+      C 84.0 70.2, 73.6 81.4, 56.6 81.4
+      L 41.4 81.4
+      C 32.8 81.4, 26.8 75.2, 26.8 66.0
+      C 26.8 57.2, 29.8 49.4, 34.8 43.8
+      L 46.0 46.8
+      C 45.6 52.8, 45.8 58.8, 46.6 64.2
+      C 44.4 66.8, 42.6 69.2, 41.2 71.8
+      C 45.0 71.2, 48.6 69.8, 52.0 67.8
+      L 66.8 67.8
+      C 72.2 67.8, 75.4 64.2, 75.4 58.2
+      L 75.4 54.4
+      C 75.4 48.4, 72.2 44.8, 66.8 44.4
+      C 63.6 44.2, 61.2 42.8, 59.6 40.4 Z" fill="#F3F0EA"/>
+
+    <!-- Structural shadow plane separating seated body from sweeping tail base -->
+    <path d="M 41.2 71.8
+      C 45.0 71.2, 48.6 69.8, 52.0 67.8
+      L 56.0 67.8
+      C 53.0 74.4, 48.4 79.2, 42.2 81.4
+      L 39.8 81.4
+      C 38.4 78.4, 39.0 74.8, 41.2 71.8 Z" fill="#D5CFC3"/>
+
+    <!-- Soft sculptural chin cast-shadow on the upper chest -->
+    <path d="M 34.8 43.8
+      C 37.2 47.2, 40.2 49.4, 42.8 49.6
+      C 44.6 49.6, 46.4 48.2, 47.8 46.4
+      C 46.0 50.8, 42.8 53.0, 40.0 52.6
+      C 36.8 52.0, 35.0 48.4, 34.8 43.8 Z" fill="#D5CFC3"/>
+
+    <!-- Refined three-quarter Inari guardian head turned serenely toward the viewer -->
+    <path d="M 35.8 27.6
+      C 36.2 26.6, 37.2 26.6, 37.8 27.6
+      L 42.8 34.6
+      L 48.0 26.0
+      C 48.6 25.0, 49.6 25.2, 49.8 26.4
+      L 50.8 38.4
+      C 51.0 41.6, 49.8 44.2, 47.4 46.0
+      L 43.8 48.6
+      C 43.0 49.2, 42.0 49.2, 41.2 48.6
+      L 36.4 45.2
+      C 33.8 43.4, 32.6 40.6, 33.0 37.4 Z" fill="#F3F0EA"/>
+
+    <!-- Structural 3/4 cheek shadow plane on the far (left) side of the turned face -->
+    <path d="M 33.0 37.4
+      L 35.8 27.6
+      C 36.2 26.6, 37.2 26.6, 37.8 27.6
+      L 39.4 29.8
+      C 38.0 34.4, 37.8 39.2, 39.4 43.6
+      L 42.4 49.0
+      C 42.0 49.1, 41.6 49.0, 41.2 48.6
+      L 36.4 45.2
+      C 33.8 43.4, 32.6 40.6, 33.0 37.4 Z" fill="#D5CFC3"/>
+
+    <!-- Soft structural inner-ear plane on the near (right) ear -->
+    <path d="M 48.2 29.8 L 45.8 35.2 C 47.0 35.6, 48.2 35.4, 49.0 34.6 Z" fill="#D5CFC3"/>
+
+    <!-- Delicate sumi chin-line tuck separating turned jaw from chest -->
+    <path d="M 39.6 47.6
+      C 41.2 48.8, 42.8 49.4, 44.0 48.8
+      C 45.6 47.8, 47.2 46.4, 48.4 45.0
+      C 47.2 47.2, 45.4 49.2, 43.6 49.8
+      C 42.2 50.2, 40.8 49.4, 39.6 47.6 Z" fill="#0E0F13"/>
+
+    <!-- Single vermilion fox accent: sleek calligraphic brush tip on the tail -->
+    <path d="M 59.6 40.4
+      C 63.6 36.8, 69.2 35.2, 74.6 36.8
+      C 71.8 39.2, 69.8 41.8, 68.8 44.6
+      C 65.0 44.6, 61.8 43.2, 59.6 40.4 Z" fill="#F0483E"/>
+
+    <!-- Calm, dignified narrow Inari eyes in true 3/4 perspective -->
+    <path d="M 36.0 39.8 C 37.8 40.2, 39.4 41.0, 40.6 42.0 C 38.8 42.0, 37.2 41.4, 35.8 40.4 C 35.4 40.2, 35.6 39.8, 36.0 39.8 Z" fill="#0E0F13"/>
+    <path d="M 48.8 39.6 C 46.8 40.0, 44.8 40.8, 43.6 42.0 C 45.6 42.0, 47.6 41.2, 49.0 40.2 C 49.4 40.0, 49.2 39.6, 48.8 39.6 Z" fill="#0E0F13"/>
+
+    <!-- Negative-space speech bubble contents: LIVE dot + JA rose + EN sky (optically centered) -->
+    <circle cx="54.2" cy="52.8" r="2.9" fill="#F0483E"/>
+    <rect x="59.8" y="50.5" width="12.0" height="4.6" rx="2.3" fill="#F5B8B0"/>
+    <rect x="51.4" y="58.5" width="18.0" height="4.6" rx="2.3" fill="#9CC4F2"/>
+  </g>
+</svg>

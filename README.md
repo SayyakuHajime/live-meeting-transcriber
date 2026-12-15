@@ -1,4 +1,8 @@
-# Live Meeting Transcriber
+<p align="center">
+  <img src="packaging/icon.png" width="128" alt="Live Meeting Transcriber icon: a seated fox whose tail forms a caption bubble, over two ink strokes">
+</p>
+
+<h1 align="center">Live Meeting Transcriber</h1>
 
 Live captions with speaker labels for any meeting app (Zoom, Teams, Google Meet…). It listens to what your speakers play and what your microphone hears, so nothing has to join the call. Speech recognition runs **on your own machine**; no audio leaves it.
 
@@ -49,6 +53,21 @@ Start and stop without the mouse: bind this command to a global shortcut (KDE: S
 
 **Settings** opens a web page with device pickers, the model/language choice, speaker renaming, search and export.
 
+## Use from your phone
+
+The phone app shows the captions; **your computer still does the listening and the recognition** (the phone has no speech engine yet). Both devices must be able to reach each other.
+
+1. Install [Tailscale](https://tailscale.com/download) on the computer and the phone and sign in to the same account. This is the recommended path: it works across any Wi-Fi, including dorm and campus networks that block devices from seeing each other.
+2. Start the app with phones allowed: `lmt --lan` (AppImage: `./LiveMeetingTranscriber-*.AppImage --lan`). It prints `Phones: http://100.x.y.z:8700`. Without Tailscale it falls back to every network interface and prints a warning; `--bind ADDR` picks one address.
+3. Show a pairing code: **Settings > Pair phone** (QR code and code), or run `lmt pair` (AppImage: `./LiveMeetingTranscriber-*.AppImage pair`). A code works once and expires after 2 minutes.
+4. In the phone app choose **Pair with your computer**, scan the QR code or type the address and code. The phone keeps its own token; **Settings > Pair phone** lists paired phones and can revoke one (its open connection is closed at once).
+
+Caveats:
+- **The connection is plain HTTP.** Over Tailscale it is encrypted by the tunnel. On a Wi-Fi you do not control, other people on it can read the captions and try to guess a pairing code (5 wrong tries burn the code). TLS with a pinned certificate is planned, not built.
+- Programs on the computer itself (the floating window, the Settings page, `lmt toggle`) never need a token. Everything else does, including requests through a reverse proxy.
+- The Android app is a debug build for now (release builds refuse plain HTTP until TLS exists).
+- Developing the Android app? `lmt --dev-emulator` additionally accepts the emulator's `10.0.2.2` address; leave it off otherwise.
+
 ### Languages
 
 | | Model | Notes |
@@ -80,6 +99,7 @@ CachyOS, KDE Plasma 6 (Wayland), RTX 3050 Laptop 4 GB. Single machine; your numb
 - With speakers (not headphones) the mic re-hears the meeting. Duplicates are filtered by word overlap, which delays "You" lines by about 2.5 s.
 - The CPU fallback and the first-run download path are covered by unit tests and an installer dry run, not by a full clean-machine run.
 - Quit needs two clicks within 3 s, by design.
+- Phones: the captions viewer and pairing exist (see *Use from your phone*), but there is no TLS yet, no mDNS discovery (type the address or scan the QR), and no speech recognition on the phone.
 
 ## Roadmap
 

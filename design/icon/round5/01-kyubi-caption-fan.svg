@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs>
+    <radialGradient id="c1-bg" cx="56" cy="50" r="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1C1F2A"/>
+      <stop offset="100%" stop-color="#0E0F13"/>
+    </radialGradient>
+    <linearGradient id="c1-fur" x1="26" y1="30" x2="54" y2="82" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FCF9F4"/>
+      <stop offset="68%" stop-color="#F3F0EA"/>
+      <stop offset="100%" stop-color="#DAD2C4"/>
+    </linearGradient>
+    <linearGradient id="c1-tail-w" x1="44" y1="70" x2="82" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D5CCC0"/>
+      <stop offset="52%" stop-color="#F3F0EA"/>
+      <stop offset="100%" stop-color="#FFFDF9"/>
+    </linearGradient>
+    <linearGradient id="c1-tail-r" x1="46" y1="68" x2="84" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D88A82"/>
+      <stop offset="100%" stop-color="#F5B8B0"/>
+    </linearGradient>
+    <linearGradient id="c1-tail-s" x1="46" y1="68" x2="82" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#699AD6"/>
+      <stop offset="100%" stop-color="#9CC4F2"/>
+    </linearGradient>
+    <linearGradient id="c1-live" x1="48" y1="64" x2="78" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C62A22"/>
+      <stop offset="56%" stop-color="#F0483E"/>
+      <stop offset="100%" stop-color="#FF8375"/>
+    </linearGradient>
+    <radialGradient id="c1-glow" cx="76" cy="34" r="15" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0483E" stop-opacity="0.46"/>
+      <stop offset="100%" stop-color="#F0483E" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="c1-orb" cx="76.4" cy="33.2" r="5.0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFB8AD"/>
+      <stop offset="48%" stop-color="#F0483E"/>
+      <stop offset="100%" stop-color="#B9241D"/>
+    </radialGradient>
+  </defs>
+
+  <rect id="bg" width="108" height="108" fill="url(#c1-bg)"/>
+
+  <g id="fg">
+    <!-- Warm ambient glow behind live tail crest -->
+    <circle cx="76" cy="34" r="14.5" fill="url(#c1-glow)"/>
+
+    <!-- NINE lush, sinuous S-curved calligraphic brush-tails (Kyubi = 9 tails as undulating caption streams) -->
+    <!-- Tail 1: upper-left rose furigana curl -->
+    <path d="M 45.8 54.0 C 43.4 44.5, 45.8 33.5, 43.4 25.4 C 47.4 27.6, 49.8 34.0, 49.0 42.2 C 48.6 46.8, 49.0 50.8, 49.6 54.0 Z" fill="url(#c1-tail-r)"/>
+
+    <!-- Tail 2: tall billowing warm-white S-tail -->
+    <path d="M 47.8 55.6 C 47.8 44.0, 53.2 33.4, 53.2 22.8 C 57.6 26.8, 58.0 35.6, 54.6 45.0 C 53.0 49.4, 52.0 53.0, 51.8 56.2 Z" fill="url(#c1-tail-w)"/>
+
+    <!-- Tail 3: sweeping sky-blue English brush tail -->
+    <path d="M 49.8 57.4 C 52.8 45.6, 60.0 35.4, 64.4 25.8 C 67.4 31.4, 64.8 41.0, 58.4 49.6 C 56.0 53.0, 54.2 56.0, 53.2 58.6 Z" fill="url(#c1-tail-s)"/>
+
+    <!-- Tail 4: HERO VERMILION LIVE flame-curve tail -->
+    <path d="M 51.6 59.8 C 57.4 50.2, 65.6 43.2, 72.4 34.4 C 73.6 41.2, 68.4 49.6, 60.4 56.6 C 57.4 59.2, 55.2 61.0, 53.8 62.2 Z" fill="url(#c1-live)"/>
+
+    <!-- Tail 5: lush warm-white mid-upper wave -->
+    <path d="M 52.4 62.6 C 61.2 55.2, 71.8 51.2, 81.2 42.6 C 80.2 49.8, 72.6 56.8, 62.4 61.8 C 58.6 63.6, 55.8 64.6, 54.0 65.2 Z" fill="url(#c1-tail-w)"/>
+
+    <!-- Tail 6: flowing rose Japanese caption wave -->
+    <path d="M 52.8 65.8 C 63.0 60.8, 74.4 59.2, 84.0 52.8 C 81.2 59.8, 72.2 64.6, 61.2 67.2 C 57.6 68.0, 55.0 68.4, 53.4 68.4 Z" fill="url(#c1-tail-r)"/>
+
+    <!-- Tail 7: flowing sky-blue English translation wave -->
+    <path d="M 52.2 69.0 C 62.4 66.8, 73.2 66.8, 82.0 63.2 C 77.6 69.2, 68.6 72.0, 58.2 72.2 C 55.4 72.2, 53.4 72.0, 52.2 71.6 Z" fill="url(#c1-tail-s)"/>
+
+    <!-- Tail 8: warm-white lower curling brush tail -->
+    <path d="M 50.6 71.8 C 60.0 72.2, 68.8 74.0, 76.2 71.8 C 71.0 76.8, 62.0 78.0, 53.4 75.8 C 51.8 75.4, 50.6 74.8, 50.0 74.0 Z" fill="url(#c1-tail-w)"/>
+
+    <!-- Tail 9: compact rose base flourish curling softly upward -->
+    <path d="M 48.2 74.4 C 55.2 77.4, 62.4 80.2, 68.4 79.4 C 62.8 83.0, 54.8 82.6, 48.4 78.6 Z" fill="url(#c1-tail-r)"/>
+
+    <!-- Luminous vermilion LIVE pearl hovering at the crest of Tail 4 -->
+    <circle cx="76.2" cy="33.4" r="4.1" fill="url(#c1-orb)"/>
+    <circle cx="79.4" cy="27.4" r="1.4" fill="#F5B8B0"/>
+
+    <!-- Clean dark sumi separation halo behind the seated kitsune -->
+    <path d="M 38.6 28.4 C 42.4 33.4, 44.4 39.2, 44.6 43.2 C 50.2 44.2, 55.6 46.8, 58.4 49.4 C 56.2 53.8, 51.2 56.4, 47.0 57.2 C 50.6 63.4, 53.4 72.2, 52.4 81.2 C 45.4 83.4, 33.4 82.4, 28.0 76.8 C 23.0 71.2, 23.8 59.0, 29.8 49.2 C 27.6 43.8, 27.2 37.8, 29.8 33.2 C 32.8 33.6, 35.0 35.6, 36.2 38.0 C 35.6 33.6, 36.6 30.0, 38.6 28.4 Z" fill="#0E0F13"/>
+
+    <!-- Sleek, sculpted seated Inari Kitsune with graceful curved haunch and tucked paws -->
+    <path d="M 37.2 29.0
+      C 40.8 32.8, 43.0 38.6, 43.0 43.8
+      C 48.4 44.4, 53.6 46.6, 56.8 49.2
+      C 57.6 49.8, 57.4 51.0, 56.4 51.6
+      C 52.6 54.0, 48.0 55.4, 44.2 56.0
+      C 46.8 61.6, 49.2 69.6, 49.8 77.6
+      C 51.2 78.2, 51.6 80.2, 50.0 81.0
+      C 46.4 81.6, 41.8 81.6, 37.4 81.2
+      C 33.0 80.8, 29.8 78.6, 28.0 75.4
+      C 24.4 69.4, 25.0 61.6, 28.8 54.8
+      C 26.8 54.4, 25.4 53.4, 24.8 52.0
+      C 27.2 51.0, 29.2 49.6, 30.8 47.6
+      C 28.0 43.2, 27.4 37.8, 29.6 33.6
+      C 30.2 32.6, 31.4 32.6, 32.2 33.4
+      C 34.0 35.0, 35.4 37.4, 36.2 39.8
+      C 35.4 35.6, 35.4 32.0, 36.0 29.6
+      C 36.2 28.8, 36.8 28.6, 37.2 29.0 Z" fill="url(#c1-fur)"/>
+
+    <!-- Subtle warm folded haunch shadow curve instead of a stiff vertical cutout -->
+    <path d="M 33.6 67.2 C 37.8 68.8, 40.2 73.2, 40.4 79.6 C 38.6 79.4, 37.2 78.4, 36.8 76.8 C 36.2 73.2, 34.8 70.0, 32.6 68.2 C 32.0 67.6, 32.8 66.8, 33.6 67.2 Z" fill="#D5CCC0"/>
+
+    <!-- Cheek ruff highlight -->
+    <path d="M 30.6 51.6 C 28.4 53.2, 26.8 54.6, 25.4 55.6 C 28.4 56.8, 32.0 57.0, 35.4 55.8 Z" fill="#F3F0EA"/>
+
+    <!-- Vermilion swept ear tips -->
+    <path d="M 37.2 29.0 C 39.4 31.2, 41.2 34.4, 42.2 37.6 C 40.0 37.2, 38.0 37.4, 36.2 38.4 C 35.6 35.0, 35.5 31.8, 36.0 29.6 C 36.2 28.8, 36.8 28.6, 37.2 29.0 Z" fill="#F0483E"/>
+    <path d="M 29.6 33.6 C 30.2 32.6, 31.4 32.6, 32.2 33.4 C 33.4 34.6, 34.6 36.2, 35.4 38.0 C 33.2 38.0, 31.0 38.8, 29.2 40.2 C 28.6 37.8, 28.8 35.4, 29.6 33.6 Z" fill="#F0483E"/>
+
+    <!-- Rose inner acoustic ear shell -->
+    <path d="M 37.4 36.8 C 39.4 38.8, 40.6 41.8, 40.2 44.8 C 38.6 44.4, 37.2 43.6, 36.4 42.2 C 36.2 40.2, 36.6 38.2, 37.4 36.8 Z" fill="#F5B8B0"/>
+
+    <!-- Crimson shrine ribbon collar + sky-blue jewel knot -->
+    <path d="M 29.8 59.0 C 34.8 61.6, 40.8 61.8, 45.6 59.2 C 46.2 60.4, 46.8 61.6, 47.2 62.6 C 41.6 65.2, 34.6 64.8, 28.8 61.6 Z" fill="#F0483E"/>
+    <circle cx="43.6" cy="62.4" r="2.0" fill="#9CC4F2"/>
+
+    <!-- Kumadori vermilion eyeliner + sly half-lidded fox eye -->
+    <path d="M 37.6 47.4 C 41.2 46.4, 44.8 47.0, 47.6 48.6 C 44.4 49.4, 40.8 49.6, 37.4 49.0 C 36.4 48.8, 36.6 47.6, 37.6 47.4 Z" fill="#F0483E"/>
+    <path d="M 41.4 48.4 C 43.8 47.4, 46.6 47.6, 48.4 49.0 C 46.4 50.2, 43.6 50.4, 41.4 49.6 C 40.6 49.3, 40.8 48.7, 41.4 48.4 Z" fill="#0E0F13"/>
+
+    <!-- Sharp nose tip & calm knowing smirk -->
+    <path d="M 55.2 48.8 C 56.6 48.8, 57.8 49.8, 57.4 51.2 C 56.8 52.0, 55.4 52.2, 54.6 51.4 C 54.0 50.6, 54.2 48.8, 55.2 48.8 Z" fill="#0E0F13"/>
+    <path d="M 46.4 53.6 C 49.2 54.2, 52.2 53.6, 54.2 52.2 C 54.6 51.9, 55.2 52.4, 54.8 52.9 C 52.6 54.8, 49.2 55.4, 46.2 54.6 C 45.6 54.4, 45.8 53.4, 46.4 53.6 Z" fill="#0E0F13"/>
+  </g>
+</svg>

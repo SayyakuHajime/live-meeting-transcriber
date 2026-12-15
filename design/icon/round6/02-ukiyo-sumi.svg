@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <rect id="bg" width="108" height="108" fill="#0E0F13"/>
+  <g id="fg">
+    <!-- Far ear (structural shadow plane, centered inside r<=33 safe circle) -->
+    <path d="M 66.0 36.2
+      L 61.4 27.0
+      C 60.8 26.0, 59.8 26.2, 59.6 27.2
+      L 60.2 38.2 Z" fill="#D5CFC3"/>
+
+    <!-- Unified sculptural ukiyo-e right-seated fox + sweeping left calligraphic tail -->
+    <path d="M 70.0 26.4
+      C 69.4 25.4, 68.4 25.6, 67.8 26.6
+      L 62.8 36.4
+      C 59.2 37.2, 55.8 38.6, 53.2 40.4
+      C 52.4 41.0, 52.6 42.0, 53.6 42.6
+      C 56.8 44.4, 60.6 45.2, 64.2 45.4
+      C 65.0 50.8, 65.0 58.0, 63.8 64.4
+      C 66.2 67.0, 68.2 69.4, 69.6 72.0
+      C 65.6 71.4, 61.6 70.0, 58.2 67.8
+      L 41.6 67.8
+      C 36.2 67.8, 33.0 64.2, 33.0 58.2
+      L 33.0 54.4
+      C 33.0 48.4, 36.2 44.8, 41.6 44.0
+      C 44.8 43.4, 47.0 41.8, 48.4 39.2
+      C 44.0 36.4, 38.2 35.8, 33.2 38.4
+      C 27.4 41.4, 24.4 47.8, 24.4 55.6
+      C 24.4 70.4, 34.8 81.4, 51.8 81.4
+      L 67.2 81.4
+      C 75.6 81.4, 81.6 75.2, 81.6 66.0
+      C 81.6 57.4, 78.6 49.4, 75.0 42.0
+      C 75.2 36.2, 73.4 30.8, 70.0 26.4 Z" fill="#F3F0EA"/>
+
+    <!-- Structural shadow plane where sweeping tail passes cleanly behind seated haunch -->
+    <path d="M 69.6 72.0
+      C 65.6 71.4, 61.6 70.0, 58.2 67.8
+      L 54.0 67.8
+      C 57.0 74.4, 61.6 79.2, 67.6 81.4
+      L 70.2 81.4
+      C 71.8 78.6, 71.4 74.8, 69.6 72.0 Z" fill="#D5CFC3"/>
+
+    <!-- Fine tapered ukiyo-e calligraphic sumi strokes: flowing shoulder ruff + tucked foreleg -->
+    <path d="M 66.0 47.4
+      C 69.8 48.4, 73.0 50.4, 75.2 53.0
+      C 72.4 51.4, 69.4 49.8, 66.0 49.0
+      C 65.2 48.8, 65.2 47.2, 66.0 47.4 Z" fill="#0E0F13"/>
+    <path d="M 71.0 55.8
+      C 69.8 60.6, 69.8 66.0, 71.0 71.2
+      C 72.2 73.4, 74.0 74.8, 76.2 75.4
+      C 73.2 75.6, 70.6 74.0, 69.2 71.2
+      C 68.2 66.2, 68.6 60.4, 71.0 55.8 Z" fill="#0E0F13"/>
+
+    <!-- Single vermilion fox accent: crisp inner-ear blade -->
+    <path d="M 68.8 30.4
+      L 65.4 37.0
+      C 67.0 37.6, 68.8 37.6, 70.2 36.6
+      C 70.4 34.4, 69.8 32.2, 68.8 30.4 Z" fill="#F0483E"/>
+
+    <!-- Calm horizontal kitsune eye -->
+    <path d="M 68.2 40.6
+      C 65.8 39.6, 63.0 39.8, 60.8 41.0
+      C 63.0 42.0, 65.8 42.0, 68.2 41.2
+      C 68.8 41.0, 68.8 40.8, 68.2 40.6 Z" fill="#0E0F13"/>
+
+    <!-- Negative-space speech bubble contents: LIVE dot + JA rose + EN sky -->
+    <circle cx="40.6" cy="52.8" r="2.9" fill="#F0483E"/>
+    <rect x="46.2" y="50.5" width="12.4" height="4.6" rx="2.3" fill="#F5B8B0"/>
+    <rect x="37.7" y="58.5" width="18.6" height="4.6" rx="2.3" fill="#9CC4F2"/>
+  </g>
+</svg>
