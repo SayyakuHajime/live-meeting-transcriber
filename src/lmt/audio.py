@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import subprocess
+import sys
 from array import array
 from collections.abc import AsyncIterator
 
@@ -23,6 +24,9 @@ def _run(*args: str) -> str:
 
 def list_sources() -> dict:
     """Return {"mics": [...], "monitors": [...], "default_mic": str, "default_monitor": str}."""
+    if sys.platform == "win32":
+        from . import audio_windows
+        return audio_windows.list_sources()
     try:
         raw = json.loads(_run("pactl", "--format=json", "list", "sources") or "[]")
     except json.JSONDecodeError:
@@ -80,6 +84,11 @@ async def _read_chunks(stream: asyncio.StreamReader) -> AsyncIterator[bytes]:
 
 async def capture(source: str) -> AsyncIterator[bytes]:
     """Capture a Pulse/PipeWire source (a mic or a `.monitor`) as 16 kHz mono s16le."""
+    if sys.platform == "win32":
+        from . import audio_windows
+        async for chunk in audio_windows.capture(source):
+            yield chunk
+        return
     proc = await asyncio.create_subprocess_exec(
         "parec", f"--device={source}", "--format=s16le", f"--rate={RATE}", "--channels=1",
         "--latency-msec=50", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)

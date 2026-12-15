@@ -162,10 +162,28 @@ function turns() {
   const out = [];
   for (const s of S.segments) {
     const last = out[out.length - 1];
-    if (last && last.speaker === s.speaker && s.start - last.end <= PAUSE_GAP) { last.text = joinText(last.text, s.text); last.romaji = (last.romaji + " " + (s.romaji || "")).trim(); last.end = s.end; }
-    else out.push({ speaker: s.speaker, text: s.text, romaji: s.romaji || "", start: s.start, end: s.end });
+    const run = { text: s.text, lang: s.lang || "", ruby: Array.isArray(s.ruby) ? s.ruby : [] };
+    if (last && last.speaker === s.speaker && s.start - last.end <= PAUSE_GAP) {
+      const gap = CJK.test(last.text.slice(-1)) || CJK.test(s.text[0] || "") ? "" : " ";
+      last.text = last.text + gap + s.text;
+      last.romaji = (last.romaji + " " + (s.romaji || "")).trim();
+      last.end = s.end;
+      last.runs.push({ ...run, gap });
+    } else {
+      out.push({ speaker: s.speaker, text: s.text, romaji: s.romaji || "", start: s.start, end: s.end, runs: [{ ...run, gap: "" }] });
+    }
   }
   return out;
+}
+
+function renderRunsHtml(runs) {
+  return runs.map((r) => {
+    const inner = r.ruby && r.ruby.length
+      ? r.ruby.map(([surf, rd]) => (rd ? `<ruby>${esc(surf)}<rt>${esc(rd)}</rt></ruby>` : esc(surf))).join("")
+      : esc(r.text);
+    const body = r.lang ? `<span class="seg" data-lang="${esc(r.lang)}">${inner}</span>` : inner;
+    return (r.gap || "") + body;
+  }).join("");
 }
 
 function highlight(text, q, state) {
@@ -194,10 +212,17 @@ function setText(node, text) {
   if (old && text.startsWith(old) && node.lastChild?.nodeType === 3) node.appendChild(document.createTextNode(text.slice(old.length)));
   else node.textContent = text;
 }
-function fillTurn(el, x, text, romaji, ts) {
+function fillTurn(el, x, text, romaji, ts, runs = null) {
   el.style.setProperty("--sp", spColor(x));
   setText($(".who", el), nameOf(x)); setText($(".ts", el), clock(ts));
-  if (text !== null) setText($(".text", el), text);
+  const p = $(".text", el);
+  if (runs !== null) {
+    const html = renderRunsHtml(runs);
+    if (p.dataset.html !== html) { p.innerHTML = html; p.dataset.html = html; }
+  } else if (text !== null) {
+    delete p.dataset.html;
+    setText(p, text);
+  }
   const r = $(".romaji", el); r.hidden = !romaji; setText(r, romaji || "");
 }
 
@@ -214,7 +239,7 @@ function renderTranscript() {
     t.forEach((x, i) => {
       let el = root.children[i];
       if (!el) { el = turnEl("turn" + (i >= 1 ? " enter" : "")); root.appendChild(el); }
-      fillTurn(el, x.speaker, x.text, x.romaji, x.start);
+      fillTurn(el, x.speaker, null, x.romaji, x.start, x.runs);
     });
     while (root.children.length > t.length) root.lastChild.remove();
   }

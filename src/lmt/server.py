@@ -145,11 +145,13 @@ class App:
             await self.broadcast({"type": "error", "message": str(e)})
 
     async def _restart_engine(self, model: str) -> None:
-        self.language = MODELS[model]["languages"][0]
-        self.engine.status = "starting"
-        await self.broadcast(self.state())
-        await self.engine.start(model)
-        await self.broadcast(self.state())
+        async with self._engine_lock:
+            self.lazy_engine = False
+            self.language = MODELS[model]["languages"][0]
+            self.engine.status = "starting"
+            await self.broadcast(self.state())
+            await self.engine.start(model)
+            await self.broadcast(self.state())
 
     async def status_loop(self) -> None:
         last_engine, last_gpu = None, None
