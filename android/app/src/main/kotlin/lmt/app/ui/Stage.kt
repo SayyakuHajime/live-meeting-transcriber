@@ -2,6 +2,7 @@ package lmt.app.ui
 
 import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -12,43 +13,50 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import lmt.app.R
 import lmt.session.HomeStatus
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * How the dome looks. The same drawing carries every Home state, so a state is a posture of one object, not a different screen:
- * Idle is the dim sun waiting to be tapped, Live is risen and vermilion, the rest are things that can be wrong or in progress.
+ * The stage mood for every Home state: one character (our bilingual kitsune) with a distinct
+ * posture, ink aura, and kitsunebi (foxfire) rhythm for each state.
  */
 enum class DomeMode { Idle, Live, Outline, Breathing, Sunk, Filling, Broken, Off }
 
@@ -69,112 +77,232 @@ fun rememberReducedMotion(): Boolean {
     return remember { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
 }
 
-// Drawing happens in a 300 x 210 logical box and is scaled to the real width, so the proportions never depend on the window.
-private const val W = 300f
-private const val H = 210f
-private const val R = 110f          // dome radius
-private const val BASE_CORNER = 10f
-
-private fun domePath(base: Float): Path = Path().apply {
-    val cy = base - BASE_CORNER
-    moveTo(150f - R, cy)
-    arcTo(Rect(150f - R, cy - R, 150f + R, cy + R), 180f, 180f, false)
-    quadraticTo(150f + R - 2f, base, 150f + R - 12f, base)
-    lineTo(150f - R + 12f, base)
-    quadraticTo(150f - R + 2f, base, 150f - R, cy)
-    close()
-}
-
 /**
- * The sun: a dome over two caption bars (the app icon, made big enough to be the control). [onClick] makes it a button.
- * [description] is what TalkBack says; it must say what a tap does.
+ * Interactive Kitsune stage: our hand-drawn bilingual fox over animated rose/sky ink strokes,
+ * a warm vermilion live sun-glow, orbiting kitsunebi (foxfire) sparks, and reactive audio ripples.
  */
 @Composable
 fun Dome(
-    mode: DomeMode, modifier: Modifier = Modifier, maxWidth: Dp = 340.dp, onClick: (() -> Unit)? = null,
-    clickLabel: String? = null, description: String = "",
+    mode: DomeMode,
+    modifier: Modifier = Modifier,
+    maxWidth: Dp = 320.dp,
+    audioLevel: Float = 0f,
+    onClick: (() -> Unit)? = null,
+    clickLabel: String? = null,
+    description: String = "",
 ) {
     val reduced = rememberReducedMotion()
+    val haptics = LocalHapticFeedback.current
     val live = mode == DomeMode.Live
-    val sunk = mode == DomeMode.Sunk
     val outline = mode == DomeMode.Outline
+    val muted = mode == DomeMode.Sunk || mode == DomeMode.Off
+    val error = mode == DomeMode.Broken
 
-    // Expressive spring: the rise overshoots a little and settles. With animations off it snaps.
     val spatial = if (reduced) tween<Float>(0) else spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow)
-    val effects = if (reduced) tween<Float>(0) else tween(420)
-    val rise by animateFloatAsState(if (live) 1f else 0f, spatial, label = "rise")
-    val sink by animateFloatAsState(if (sunk) 1f else 0f, spatial, label = "sink")
-    val fillAmt by animateFloatAsState(if (live) 1f else 0f, effects, label = "fill")
-    val glow by animateFloatAsState(if (live) 1f else 0f, effects, label = "glow")
-    val barLit by animateFloatAsState(if (live) 1f else 0f, effects, label = "barLit")
-    val domeFill by animateColorAsState(
-        when (mode) { DomeMode.Sunk, DomeMode.Off -> Color(0xFF24262D); DomeMode.Outline -> Color.Transparent; else -> Tokens.domeDim },
-        if (reduced) tween(0) else tween(420), label = "domeFill",
+    val smooth = if (reduced) tween<Float>(0) else tween(420)
+    val liveAmt by animateFloatAsState(if (live) 1f else 0f, smooth, label = "liveAmt")
+    val levelSmooth by animateFloatAsState(
+        if (live) audioLevel.coerceIn(0f, 1f) else 0f,
+        if (reduced) tween(0) else spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
+        label = "levelSmooth",
     )
 
-    val inf = rememberInfiniteTransition(label = "stage")
-    val breathe by if (mode == DomeMode.Breathing && !reduced) inf.animateFloat(0.45f, 1f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "breathe")
-    else remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
-    val filling by if (mode == DomeMode.Filling && !reduced) inf.animateFloat(0.08f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "filling")
-    else remember { androidx.compose.runtime.mutableFloatStateOf(if (mode == DomeMode.Filling) 0.5f else 0f) }
+    val inf = rememberInfiniteTransition(label = "kitsuneStage")
+    val orbit by if (!reduced) inf.animateFloat(
+        0f, 2f * PI.toFloat(),
+        infiniteRepeatable(tween(if (live) 7000 else 13000, easing = LinearEasing)),
+        label = "orbit",
+    ) else remember { mutableFloatStateOf(0.8f) }
 
-    // No clip and no ripple: the glow must be free to spread past the box. Press feedback is a small scale instead.
-    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val floatPhase by if (!reduced) inf.animateFloat(
+        -1f, 1f,
+        infiniteRepeatable(tween(if (live) 1800 else 3200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "float",
+    ) else remember { mutableFloatStateOf(0f) }
+
+    val pulse by if (!reduced && (live || mode == DomeMode.Breathing || mode == DomeMode.Filling)) inf.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(if (live) 1600 else 2000, easing = FastOutSlowInEasing), RepeatMode.Restart),
+        label = "pulse",
+    ) else remember { mutableFloatStateOf(0f) }
+
+    val auraTint by animateColorAsState(
+        when {
+            live -> Tokens.vermilion
+            error -> Color(0xFFFF6B6B)
+            muted -> Color(0xFF4A4E5A)
+            else -> Tokens.rose
+        },
+        if (reduced) tween(0) else tween(420),
+        label = "auraTint",
+    )
+
+    val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val press by animateFloatAsState(if (pressed) 0.97f else 1f, if (reduced) tween(0) else spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "press")
-    val tap = (if (onClick != null) Modifier.semantics { role = Role.Button; contentDescription = description }
-        .clickable(interactionSource = source, indication = null, onClickLabel = clickLabel, role = Role.Button, onClick = onClick)
-    else Modifier.semantics { contentDescription = description }).graphicsLayer { scaleX = press; scaleY = press }
+    val pressScale by animateFloatAsState(
+        if (pressed) 0.93f else 1f,
+        if (reduced) tween(0) else spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium),
+        label = "pressScale",
+    )
 
-    Box(modifier.widthIn(max = maxWidth).aspectRatio(W / H).then(tap), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.matchParentSize()) {
-            val k = size.width / W
-            scale(k, k, pivot = Offset.Zero) {                  // everything below is in the 300 x 210 logical box
-                val dash = PathEffect.dashPathEffect(floatArrayOf(7f, 6f))
-                val barBase = 150f - 30f * rise                 // the caption bars never sink; only the dome does
-                val base = barBase + 36f * sink                 // the dome's flat bottom
-                val clipBottom = if (sink > 0.01f) barBase + 4f + (1f - sink) * 120f else H + 200f   // the horizon a sunk dome sets behind
-                val sw = 1.6f
+    val tap = if (onClick != null) {
+        Modifier
+            .semantics { role = Role.Button; contentDescription = description }
+            .clickable(
+                interactionSource = source,
+                indication = null,
+                onClickLabel = clickLabel,
+                role = Role.Button,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onClick()
+                },
+            )
+    } else {
+        Modifier.semantics { contentDescription = description }
+    }
 
-                if (glow > 0.01f) drawCircle(
-                    Brush.radialGradient(listOf(Tokens.vermilion.copy(alpha = 0.40f * glow), Tokens.vermilion.copy(alpha = 0.10f * glow), Color.Transparent), center = Offset(150f, base - 10f), radius = 190f),
-                    radius = 190f, center = Offset(150f, base - 10f),
-                )
+    val floatDp = if (reduced || muted) 0f else floatPhase * (if (live) 5f else 3.5f)
+    val foxAlpha = when {
+        outline -> 0.72f
+        muted -> 0.45f
+        else -> 1f
+    }
+    val desatFilter = remember(muted) {
+        if (muted) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.25f) }) else null
+    }
 
-                clipRect(0f, 0f, W, clipBottom) {
-                    val path = domePath(base)
-                    val fill = if (mode == DomeMode.Breathing) domeFill.copy(alpha = breathe)
-                    else if (mode == DomeMode.Broken) Color(0xFF2A1416) else lerp(domeFill, Tokens.vermilion, fillAmt)
-                    if (!outline) drawPath(path, fill)
-                    if (mode == DomeMode.Filling) clipRect(0f, base - filling * (R + BASE_CORNER), W, H + 200f) { drawPath(path, Tokens.domeLine) }
-                    when {
-                        outline -> drawPath(path, Tokens.domeLine, style = Stroke(sw, pathEffect = dash))
-                        mode == DomeMode.Idle || mode == DomeMode.Breathing || mode == DomeMode.Filling ->
-                            drawPath(path, Tokens.domeLine.copy(alpha = 1f - fillAmt), style = Stroke(sw))
-                        mode == DomeMode.Broken -> drawPath(path, Color(0xFFB4504F), style = Stroke(sw * 1.4f))
-                        else -> {}
-                    }
-                    if (mode == DomeMode.Broken) {
-                        val pts = listOf(138f to base - 112f, 156f to base - 84f, 140f to base - 62f, 162f to base - 36f, 148f to base - 8f)
-                        val crack = Path().apply { moveTo(pts[0].first, pts[0].second); for (p in pts.drop(1)) lineTo(p.first, p.second) }
-                        drawPath(crack, Color(0xFFFF8A80), style = Stroke(2.6f, cap = StrokeCap.Round))
-                    }
+    Box(
+        modifier
+            .widthIn(max = maxWidth)
+            .aspectRatio(1.12f)
+            .then(tap)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Layer 1: Bilingual dual-ink aura, vermilion live bloom, sound ripples, and orbiting kitsunebi
+        Canvas(Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val r = size.minDimension * 0.42f
+
+            // Soft radial glow behind the kitsune
+            val glowAlpha = when {
+                live -> 0.42f + 0.18f * levelSmooth
+                outline -> 0.14f
+                muted -> 0.08f
+                else -> 0.22f
+            }
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(auraTint.copy(alpha = glowAlpha), auraTint.copy(alpha = glowAlpha * 0.28f), Color.Transparent),
+                    center = Offset(cx, cy),
+                    radius = r * (1.38f + 0.12f * liveAmt),
+                ),
+                radius = r * (1.38f + 0.12f * liveAmt),
+                center = Offset(cx, cy),
+            )
+
+            // Colliding bilingual ink brush strokes: rose (Japanese) + sky (English)
+            val inkAlpha = when {
+                muted -> 0.16f
+                outline -> 0.24f
+                live -> 0.52f
+                else -> 0.34f
+            }
+            rotate(degrees = -16f + sin(orbit) * 4f, pivot = Offset(cx, cy)) {
+                val rosePath = Path().apply {
+                    moveTo(cx - r * 0.92f, cy + r * 0.28f)
+                    quadraticTo(cx - r * 0.22f, cy - r * 0.72f, cx + r * 0.82f, cy - r * 0.24f)
                 }
+                drawPath(
+                    rosePath,
+                    Brush.horizontalGradient(listOf(Color.Transparent, Tokens.rose.copy(alpha = inkAlpha), Tokens.vermilion.copy(alpha = inkAlpha * 0.9f), Color.Transparent)),
+                    style = Stroke(width = r * 0.26f, cap = StrokeCap.Round),
+                )
+            }
+            rotate(degrees = 14f + cos(orbit) * 4f, pivot = Offset(cx, cy)) {
+                val skyPath = Path().apply {
+                    moveTo(cx - r * 0.84f, cy - r * 0.18f)
+                    quadraticTo(cx + r * 0.18f, cy + r * 0.76f, cx + r * 0.92f, cy + r * 0.12f)
+                }
+                drawPath(
+                    skyPath,
+                    Brush.horizontalGradient(listOf(Color.Transparent, Tokens.sky.copy(alpha = inkAlpha * 0.9f), Color(0xFF4B7BB8).copy(alpha = inkAlpha * 0.7f), Color.Transparent)),
+                    style = Stroke(width = r * 0.22f, cap = StrokeCap.Round),
+                )
+            }
 
-                // caption bars: dim (dashed when unpaired) at rest, paper and rose when live
-                val barTop = barBase + 22f
-                val bar2W = 112f + 40f * barLit
-                if (outline) {
-                    drawBar(30f, barTop, 240f, 14f, Tokens.domeLine, dash, sw)
-                    drawBar(150f - bar2W / 2, barTop + 26f, bar2W, 12f, Tokens.domeLine, dash, sw)
-                } else {
-                    drawRoundRect(lerp(Tokens.barIdle, Tokens.paper, barLit), Offset(30f, barTop), Size(240f, 14f), CornerRadius(7f))
-                    drawRoundRect(lerp(Tokens.barIdle.copy(alpha = 0.7f), Tokens.rose, barLit), Offset(150f - bar2W / 2, barTop + 26f), Size(bar2W, 12f), CornerRadius(6f))
+            // Enso-style framing ring (dashed when unpaired/cert-changed, solid crisp glow when live)
+            val ringR = r * 0.94f
+            if (outline) {
+                drawCircle(
+                    color = Tokens.domeLine.copy(alpha = 0.75f),
+                    radius = ringR,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 12f))),
+                )
+            } else {
+                drawCircle(
+                    color = if (live) Tokens.vermilion.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.12f),
+                    radius = ringR,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = if (live) 2.2.dp.toPx() else 1.2.dp.toPx()),
+                )
+            }
+
+            // Expanding pulse ring when live, connecting, or loading engine
+            if (pulse > 0.01f && !reduced) {
+                val expand = ringR + r * (0.36f * pulse + 0.12f * levelSmooth)
+                val ringColor = if (live) Tokens.vermilion else Tokens.rose
+                drawCircle(
+                    color = ringColor.copy(alpha = (1f - pulse) * (if (live) 0.55f else 0.35f)),
+                    radius = expand,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 2.dp.toPx()),
+                )
+            }
+
+            // Three orbiting kitsunebi (foxfire) sparks: rose (JA), sky (EN), paper (ID)
+            if (!muted) {
+                val sparks = listOf(
+                    Triple(0f, Tokens.rose, 5.dp.toPx()),
+                    Triple(2.1f, Tokens.sky, 4.5.dp.toPx()),
+                    Triple(4.2f, if (live) Tokens.vermilion else Tokens.paper, 4.dp.toPx()),
+                )
+                for ((offset, color, radiusPx) in sparks) {
+                    val angle = orbit + offset
+                    val dist = ringR * (1.06f + 0.06f * sin(angle * 2f))
+                    val sx = cx + cos(angle) * dist
+                    val sy = cy + sin(angle) * dist * 0.86f
+                    val alpha = if (outline) 0.45f else if (live) 0.95f else 0.72f
+                    drawCircle(
+                        Brush.radialGradient(listOf(color.copy(alpha = alpha * 0.55f), Color.Transparent), center = Offset(sx, sy), radius = radiusPx * 2.8f),
+                        radius = radiusPx * 2.8f,
+                        center = Offset(sx, sy),
+                    )
+                    drawCircle(color.copy(alpha = alpha), radius = radiusPx, center = Offset(sx, sy))
                 }
             }
         }
+
+        // Layer 2: The hand-drawn Kitsune mascot, floating gently and scaling subtly with audio
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            colorFilter = desatFilter,
+            modifier = Modifier
+                .fillMaxSize(0.86f)
+                .graphicsLayer {
+                    translationY = floatDp.dp.toPx()
+                    val audioBoost = 1f + levelSmooth * 0.055f + liveAmt * 0.03f
+                    scaleX = audioBoost
+                    scaleY = audioBoost
+                    alpha = foxAlpha
+                },
+        )
     }
 }
-
-private fun DrawScope.drawBar(x: Float, y: Float, w: Float, h: Float, color: Color, dash: PathEffect, sw: Float) =
-    drawRoundRect(color, Offset(x, y), Size(w, h), CornerRadius(h / 2f), style = Stroke(sw, pathEffect = dash))

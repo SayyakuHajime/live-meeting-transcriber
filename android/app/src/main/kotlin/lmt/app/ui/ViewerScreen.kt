@@ -58,7 +58,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -100,6 +107,7 @@ fun ViewerScreen(state: SessionState, computer: String, textScaleIx: Int, onText
     var following by remember { mutableStateOf(true) }
     val scaleIx = textScaleIx.coerceIn(0, TextScales.lastIndex)
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val size = (if (compact) 18f else 23f) * TextScales[scaleIx]
     var feedback by remember { mutableStateOf("") }
     var copied by remember { mutableStateOf(false) }
@@ -123,11 +131,13 @@ fun ViewerScreen(state: SessionState, computer: String, textScaleIx: Int, onText
     LaunchedEffect(Unit) { while (true) { delay(4000); if (lastFinal != announce) announce = lastFinal } }
 
     val cycleSize = {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         val next = (scaleIx + 1) % TextScales.size
         onTextScale(next)
         feedback = "Text size: ${TextScaleNames[next]}"
     }
     val copyTranscript = {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         val text = paragraphs.joinToString("\n\n") { p ->
             state.speakerName(p.speaker) + "\n" + p.segments.joinToString("\n") { it.text }
         }
@@ -184,9 +194,13 @@ fun ViewerScreen(state: SessionState, computer: String, textScaleIx: Int, onText
         // One-handed bottom thumb dock: primary Start/Stop pill + reachable Aa & Copy actions.
         Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 12.dp), contentAlignment = Alignment.Center) {
             Row(Modifier.widthIn(max = 560.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (state.recording) BigPill("Stop", "Stop recording", Tokens.sumiHigh, Tokens.paper, compact, onStop, Modifier.weight(1f)) {
+                if (state.recording) BigPill("Stop", "Stop recording", Tokens.sumiHigh, Tokens.paper, compact, {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress); onStop()
+                }, Modifier.weight(1f)) {
                     Box(Modifier.size(14.dp).background(Tokens.paper, RoundedCornerShape(3.dp)))
-                } else BigPill("Start live", "Start recording", Tokens.vermilion, Color.White, compact, onStart, Modifier.weight(1f),
+                } else BigPill("Start live", "Start recording", Tokens.vermilion, Color.White, compact, {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress); onStart()
+                }, Modifier.weight(1f),
                     enabled = state.connection == Connection.Connected && state.engineStatus == "ready") {
                     Box(Modifier.size(14.dp).background(Tokens.vermilion, CircleShape))
                 }
@@ -265,7 +279,7 @@ private fun TopBar(state: SessionState, compact: Boolean, onBack: () -> Unit) {
     }
 }
 
-/** A slim scrolling bar graph of how loud the room (and the microphone) has been over the last few seconds. Decorative for TalkBack. */
+/** A slim bilingual-ink waveform (rose → paper → sky, vermilion on peaks) showing the room is being heard. */
 @Composable
 private fun LevelMeter(state: SessionState, modifier: Modifier = Modifier) {
     val history = remember { mutableStateListOf<Float>().apply { repeat(48) { add(0f) } } }
@@ -273,15 +287,21 @@ private fun LevelMeter(state: SessionState, modifier: Modifier = Modifier) {
         history.removeAt(0)
         history.add(if (state.recording) maxOf(state.micLevel, state.sysLevel).toFloat().coerceIn(0f, 1f) else 0f)
     }
-    Canvas(modifier.fillMaxWidth().height(20.dp).semantics { contentDescription = "" }) {
+    Canvas(modifier.fillMaxWidth().height(24.dp).semantics { contentDescription = "" }) {
         val n = history.size
         val gap = 3.dp.toPx()
         val bw = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
         for ((i, v) in history.withIndex()) {
             val h = (3.dp.toPx() + v * (size.height - 3.dp.toPx())).coerceAtMost(size.height)
-            val recent = i / (n - 1f)
-            val c = if (v > 0.92f) Tokens.vermilion else Tokens.paper.copy(alpha = 0.16f + 0.5f * recent * (if (v > 0.02f) 1f else 0.4f))
-            drawRoundRect(c, Offset(i * (bw + gap), (size.height - h) / 2f), Size(bw, h), CornerRadius(bw / 2f))
+            val t = i / (n - 1f)
+            val base = when {
+                v > 0.85f -> Tokens.vermilion
+                t < 0.38f -> Tokens.rose
+                t < 0.68f -> Tokens.paper
+                else -> Tokens.sky
+            }
+            val alpha = if (v > 0.03f) 0.35f + 0.65f * t else 0.14f + 0.12f * t
+            drawRoundRect(base.copy(alpha = alpha), Offset(i * (bw + gap), (size.height - h) / 2f), Size(bw, h), CornerRadius(bw / 2f))
         }
     }
 }
@@ -309,7 +329,20 @@ private fun EmptyHint(state: SessionState) {
         state.recording -> "Listening…"
         else -> "Press Start, or start recording on the computer."
     }
+    val reduced = rememberReducedMotion()
+    val inf = rememberInfiniteTransition(label = "listenDots")
+    val p by if (state.recording && !reduced) inf.animateFloat(0.25f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "dotPulse")
+    else remember { androidx.compose.runtime.mutableFloatStateOf(0.8f) }
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = Tokens.paperDim, fontFamily = Fraunces, fontSize = 20.sp, lineHeight = 28.sp, textAlign = TextAlign.Center)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (state.recording) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(9.dp).background(Tokens.rose.copy(alpha = p), CircleShape))
+                    Box(Modifier.size(9.dp).background(Tokens.paper.copy(alpha = 1.25f - p), CircleShape))
+                    Box(Modifier.size(9.dp).background(Tokens.sky.copy(alpha = p), CircleShape))
+                }
+            }
+            Text(text, color = Tokens.paperDim, fontFamily = Fraunces, fontSize = 20.sp, lineHeight = 28.sp, textAlign = TextAlign.Center)
+        }
     }
 }

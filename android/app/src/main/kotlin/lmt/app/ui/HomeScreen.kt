@@ -90,10 +90,10 @@ private fun words(status: HomeStatus, name: String, notice: String): Words = whe
     HomeStatus.AuthLost -> Words("Pairing was removed", "$name no longer accepts this phone. Pair again with a new code from its Settings page.")
     HomeStatus.CertMismatch -> Words("Computer certificate changed", "$name is using a new security certificate. Pair again from its Settings page to reconnect.")
     HomeStatus.TooNew -> Words("Update the app", "The transcriber on $name is newer than this app understands.")
-    HomeStatus.EngineLoading -> Words("Getting ready…", "The speech engine is loading on $name. The sun lights up when it is ready.")
+    HomeStatus.EngineLoading -> Words("Getting ready…", "The speech engine is loading on $name. The fox lights up when it is ready.")
     HomeStatus.EngineOff -> Words("Speech engine is off", "Start the transcriber on $name, then come back.")
     HomeStatus.EngineError -> Words("Speech engine problem", notice.ifEmpty { "The engine on $name reported an error. Check the computer." })
-    HomeStatus.Ready -> Words("Ready when you are", if (notice.startsWith("Start failed")) notice else "Tap the sun to start live captions")
+    HomeStatus.Ready -> Words("Ready when you are", if (notice.startsWith("Start failed")) notice else "Tap the fox to start live captions")
     HomeStatus.Recording -> Words("Live", "")
 }
 
@@ -121,10 +121,10 @@ fun HomeScreen(status: HomeStatus, pairing: Pairing?, state: SessionState, last:
                 // The stage sits in the middle of the free space between the top line and the meeting row, so a short state
                 // (ready, connecting) is balanced and a tall one (pairing steps, checklist) simply scrolls.
                 if (sideBySide) Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { StageDome(status, actions, domeMax, w, name) }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { StageDome(status, state, actions, domeMax, w, name) }
                     Column(Modifier.weight(1f)) { Details(status, name, state, w, actions, centered = false) }
                 } else Column(Modifier.fillMaxWidth().padding(vertical = if (compact) 8.dp else 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    StageDome(status, actions, domeMax, w, name)
+                    StageDome(status, state, actions, domeMax, w, name)
                     Spacer(Modifier.height(if (compact) 8.dp else 20.dp))
                     Details(status, name, state, w, actions, centered = true)
                 }
@@ -135,7 +135,7 @@ fun HomeScreen(status: HomeStatus, pairing: Pairing?, state: SessionState, last:
 }
 
 @Composable
-private fun StageDome(status: HomeStatus, a: HomeActions, maxWidth: Dp, w: Words, name: String) {
+private fun StageDome(status: HomeStatus, state: SessionState, a: HomeActions, maxWidth: Dp, w: Words, name: String) {
     val tap: (() -> Unit)? = when (status) { HomeStatus.Ready -> a.onStart; HomeStatus.Recording -> a.onOpenLive; else -> null }
     val label = when (status) { HomeStatus.Ready -> "Start live captions"; HomeStatus.Recording -> "Open live view"; else -> null }
     val desc = when (status) {
@@ -143,7 +143,8 @@ private fun StageDome(status: HomeStatus, a: HomeActions, maxWidth: Dp, w: Words
         HomeStatus.Recording -> "Live captions are running. Open live view."
         else -> w.headline
     }
-    Dome(domeModeFor(status), maxWidth = maxWidth, onClick = tap, clickLabel = label, description = desc)
+    val level = maxOf(state.micLevel, state.sysLevel).toFloat()
+    Dome(domeModeFor(status), maxWidth = maxWidth, audioLevel = level, onClick = tap, clickLabel = label, description = desc)
 }
 
 @Composable
@@ -184,6 +185,12 @@ private fun Details(status: HomeStatus, name: String, state: SessionState, w: Wo
             }
         }
         when (status) {
+            HomeStatus.Ready -> {
+                if (state.language == "mix") {
+                    Spacer(Modifier.height(18.dp))
+                    LanguageInkPills()
+                }
+            }
             HomeStatus.Recording -> {
                 LastLines(state, centered)
                 Spacer(Modifier.height(20.dp))
@@ -304,8 +311,29 @@ private fun MeetingRow(last: LastMeeting?, a: HomeActions) {
                 Text("LAST MEETING", style = MonoLabel.copy(fontSize = 10.sp), color = Tokens.paperDim)
                 Text(last.summary.title.ifEmpty { "Untitled meeting" }, style = MaterialTheme.typography.titleMedium, color = Tokens.paper, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(meetingWhen(last.summary.started_at) + " · " + meetingDuration(last.summary.duration), style = MaterialTheme.typography.bodyMedium, color = Tokens.paperDim, maxLines = 1)
+                last.lines.lastOrNull()?.takeIf { it.isNotBlank() }?.let { preview ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(preview, style = MaterialTheme.typography.bodySmall, color = Tokens.paper.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             Icon(Icons.Rounded.ChevronRight, null, Modifier.padding(start = 8.dp).size(20.dp), tint = Tokens.paperDim)
+        }
+    }
+}
+
+/** Playful colour-coded ink dots showing the three active caption languages in mixed mode. */
+@Composable
+private fun LanguageInkPills() {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        for ((code, color) in listOf("ID" to Tokens.paper, "JA · ふりがな" to Tokens.rose, "EN" to Tokens.sky)) {
+            Row(
+                Modifier.background(Tokens.sumiRaised, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(Modifier.size(7.dp).background(color, CircleShape))
+                Text(code, style = MonoLabel.copy(fontSize = 11.sp), color = color)
+            }
         }
     }
 }
