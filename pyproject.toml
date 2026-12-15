@@ -47,4 +47,7 @@ mixed = [
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+# String keys on aiohttp apps and requests warn; typed keys (web.AppKey / web.RequestKey) are used everywhere.
+filterwarnings = ["error::aiohttp.web_exceptions.NotAppKeyWarning"]

@@ -25,6 +25,8 @@ from urllib.parse import quote
 
 from aiohttp import web
 
+from .security import IS_LOOPBACK
+
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"      # 32 symbols (no I, O, 0, 1): 8 characters = 40 bits
 CODE_LENGTH = 8
 CODE_TTL = 120.0
@@ -263,7 +265,7 @@ class Pairing:
 
     @staticmethod
     def _loopback_only(request: web.Request) -> None:
-        if not request.get("is_loopback", False):
+        if not request.get(IS_LOOPBACK, False):
             raise web.HTTPForbidden(text="this action is only available on the computer running the app")
 
     # handlers

@@ -31,16 +31,16 @@ async def rig(tmp_path, clock):
     pair.rate.limit = 1000                                    # most tests are not about the rate limit
 
     async def ok(request):
-        return web.json_response({"device": request["device_id"]})
+        return web.json_response({"device": request[security.DEVICE_ID]})
 
     async def ws(request):
         sock = web.WebSocketResponse()
         await sock.prepare(request)
-        pair.track(request["device_id"], sock)
+        pair.track(request[security.DEVICE_ID], sock)
         await sock.send_str("hello")
         async for _ in sock:
             pass
-        pair.untrack(request["device_id"], sock)
+        pair.untrack(request[security.DEVICE_ID], sock)
         return sock
 
     names = security.allowed_names("") | lan.host_names

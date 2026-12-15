@@ -2,6 +2,7 @@
 # Live Meeting Transcriber AppImage entry point.
 #   (no args)                 start the app: backend + floating window
 #   toggle|start|stop|status  control a running instance (bind "toggle" to a global shortcut)
+#   pair                      show a pairing code and QR for the phone app (the app must run with --lan)
 #   --install-menu            add a launcher to your application menu (user-level, no root)
 #   anything else             passed to `lmt` (e.g. --model multi --lang ja-JP)
 HERE="$(dirname "$(readlink -f "$0")")"
@@ -12,7 +13,7 @@ export LMT_OVERLAY="$HERE/usr/bin/lmt-overlay"
 PY="$HERE/usr/python/bin/python3"
 
 case "$1" in
-  toggle|start|stop|status) exec "$PY" -m lmt "$@" ;;
+  toggle|start|stop|status|pair) exec "$PY" -m lmt "$@" ;;
   --install-menu)
     SELF="${APPIMAGE:-$0}"
     mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/256x256/apps"

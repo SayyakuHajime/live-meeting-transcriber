@@ -85,7 +85,7 @@ class App:
         ws = web.WebSocketResponse(heartbeat=20, max_msg_size=64 * 1024)     # control messages are tiny
         await ws.prepare(request)
         self.clients.add(ws)
-        device_id = request.get("device_id", "")
+        device_id = request.get(security.DEVICE_ID, "")
         if self.pairing:
             self.pairing.track(device_id, ws)
         await ws.send_str(json.dumps(self.state()))
@@ -244,30 +244,43 @@ class App:
         return self._download(await self._session(request), request.query.get("fmt", "md"))
 
 
+APP_STATE = web.AppKey("state", App)
+PAIRING = web.AppKey("pairing", Pairing)
+STATUS_TASK = web.AppKey("status_task", asyncio.Task)
+ENGINE_TASK = web.AppKey("engine_task", asyncio.Task)
+REFINER_TASK = web.AppKey("refiner_task", asyncio.Task)
+
+
 def build_app(engine: Engine, data_dir: Path, demo: Demo | None = None, language: str = "en-US",
-              lan: Lan | None = None) -> web.Application:
-    """`lan` (from --lan) lets phones reach the server; they still need a paired device token."""
+              lan: Lan | None = None, dev_emulator: bool = False) -> web.Application:
+    """`lan` (from --lan) lets phones reach the server; they still need a paired device token.
+
+    `dev_emulator` (--dev-emulator or LMT_DEV_EMULATOR=1) also accepts `Host: 10.0.2.2`, the name under which
+    the Android emulator reaches this computer. Such connections arrive from 127.0.0.1, so they are local
+    and need no token; that is why it is an explicit opt-in for development, never the default."""
     security.private_mkdir(data_dir)
     pairing = Pairing(data_dir, lan)
     app_state = App(engine, data_dir, demo, language, pairing)
     security.harden_data_dir(data_dir)
     names = security.allowed_names() | (lan.host_names if lan else set())
+    if dev_emulator or os.environ.get("LMT_DEV_EMULATOR") == "1":
+        names.add(security.EMULATOR_HOST)
     app = web.Application(middlewares=[security.guard(names, auth=pairing.store)])
-    app["state"] = app_state
-    app["pairing"] = pairing
+    app[APP_STATE] = app_state
+    app[PAIRING] = pairing
 
     async def index(_: web.Request) -> web.FileResponse:
         return web.FileResponse(UI_DIR / "index.html", headers={"Cache-Control": "no-store"})
 
     async def on_startup(a: web.Application) -> None:
-        a["status_task"] = asyncio.create_task(app_state.status_loop())
+        a[STATUS_TASK] = asyncio.create_task(app_state.status_loop())
         if not app_state.lazy_engine:
-            a["engine_task"] = asyncio.create_task(engine.start())
+            a[ENGINE_TASK] = asyncio.create_task(engine.start())
         if app_state.language == "mix" and app_state.pipeline.refiner:      # load Whisper while the engine loads
-            a["refiner_task"] = asyncio.create_task(app_state.pipeline.refiner.ensure())
+            a[REFINER_TASK] = asyncio.create_task(app_state.pipeline.refiner.ensure())
 
     async def on_cleanup(a: web.Application) -> None:
-        pending = [a[k] for k in ("status_task", "engine_task", "refiner_task") if k in a]
+        pending = [a[k] for k in (STATUS_TASK, ENGINE_TASK, REFINER_TASK) if k in a]
         for task in pending:
             task.cancel()
         await asyncio.gather(*pending, return_exceptions=True)

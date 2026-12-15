@@ -19,6 +19,17 @@ pub const SPEAKER_YOU: Color = Color::from_rgb8(0x34, 0xD3, 0x99);
 pub const SPEAKER_OTHERS: Color = Color::from_rgb8(0x60, 0xA5, 0xFA);
 pub const LANG_JA: Color = Color::from_rgb8(0xFC, 0xA5, 0xA5);
 pub const LANG_EN: Color = Color::from_rgb8(0x93, 0xC5, 0xFD);
+pub const SUMI: Color = Color::from_rgb8(0x0E, 0x0F, 0x13);
+pub const SUMI_RAISED: Color = Color::from_rgb8(0x17, 0x18, 0x1E);
+pub const SUMI_HIGH: Color = Color::from_rgb8(0x22, 0x24, 0x2B);
+pub const PAPER: Color = Color::from_rgb8(0xF3, 0xF0, 0xEA);
+pub const PAPER_DIM: Color = Color::from_rgb8(0xA3, 0xA1, 0x9B);
+pub const VERMILION: Color = Color::from_rgb8(0xF0, 0x48, 0x3E);
+pub const DOME_DIM: Color = Color::from_rgb8(0x3A, 0x16, 0x18);
+pub const DOME_LINE: Color = Color::from_rgb8(0x7A, 0x30, 0x33);
+pub const BAR_IDLE: Color = Color::from_rgb8(0x2A, 0x2D, 0x36);
+pub const ROSE: Color = Color::from_rgb8(0xF5, 0xB8, 0xB0);
+pub const SKY: Color = Color::from_rgb8(0x9C, 0xC4, 0xF2);
 
 pub const SPEAKER_PALETTE: [u32; 7] = [0x6FB4EE, 0xB6A0F2, 0xEE93B8, 0xD9C473, 0x77CC9F, 0xF0A06E, 0x7FD0D6];
 

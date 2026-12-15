@@ -944,3 +944,54 @@ fn main() -> Result<(), iced_layershell::Error> {
         })
         .run()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The recorded session every client must survive (protocol/fixtures/v1_replay.jsonl, also checked by the Python
+    /// contract test): every message type, an unknown type, an unknown field and a legacy segment without lang/ruby.
+    const REPLAY: &str = include_str!("../../protocol/fixtures/v1_replay.jsonl");
+
+    fn replayed() -> App {
+        let mut app = App::default();
+        for line in REPLAY.lines().filter(|l| !l.trim().is_empty()) {
+            let v: Value = serde_json::from_str(line).expect("fixture line is valid JSON");
+            app.apply(&v);
+        }
+        app
+    }
+
+    #[test]
+    fn replay_does_not_panic_and_builds_a_transcript() {
+        let app = replayed();
+        assert!(!app.turns.is_empty(), "final segments become turns");
+        assert!(app.turns.iter().all(|t| !t.text.is_empty() && !t.runs.is_empty()));
+    }
+
+    #[test]
+    fn replay_keeps_japanese_ruby_and_romaji() {
+        let app = replayed();
+        assert!(app.turns.iter().any(|t| t.runs.iter().any(|r| !r.ruby.is_empty())), "furigana survives");
+        assert!(app.turns.iter().any(|t| !t.romaji.is_empty()), "romaji survives");
+    }
+
+    #[test]
+    fn unknown_message_types_and_fields_are_ignored() {
+        let mut app = App::default();
+        let before = app.turns.len();
+        app.apply(&serde_json::json!({"type": "from_the_future", "x": 1}));
+        app.apply(&serde_json::json!({"type": "partial", "channel": "sys", "text": "hi", "new_field": [1, 2]}));
+        assert_eq!(app.turns.len(), before);
+        assert_eq!(app.partial.get("sys").map(String::as_str), Some("hi"));
+    }
+
+    #[test]
+    fn a_pause_longer_than_the_gap_starts_a_new_line_for_the_same_speaker() {
+        let mut app = App::default();
+        app.push("sys:1", "one", "en", vec![], "", 0.0, 1.0);
+        app.push("sys:1", "two", "en", vec![], "", 1.5, 2.0);
+        app.push("sys:1", "three", "en", vec![], "", 6.0, 7.0);
+        assert_eq!(app.turns.len(), 2);
+    }
+}

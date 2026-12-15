@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import signal
+import subprocess
 import webbrowser
 
 from aiohttp import web
@@ -12,6 +13,9 @@ from .engine import Engine
 from .pairing import lan_warning, resolve_lan
 from .pipeline import Demo
 from .server import build_app, default_data_dir
+
+OVERLAY = web.AppKey("overlay", subprocess.Popen)
+OVERLAY_WATCH = web.AppKey("overlay_watch", asyncio.Task)
 
 
 def _control(action: str, port: int) -> int:
@@ -108,6 +112,8 @@ def main() -> None:
     p.add_argument("--lan", action="store_true",
                    help="let paired phones connect: binds the Tailscale address if there is one, else every interface (plain HTTP, see docs/protocol.md)")
     p.add_argument("--bind", metavar="ADDR", help="with --lan: bind this address instead of choosing one")
+    p.add_argument("--dev-emulator", action="store_true",
+                   help="development only: also accept Host 10.0.2.2 so the Android emulator's debug 'this computer' shortcut works")
     p.add_argument("--data-dir", help="where sessions are saved")
     a = p.parse_args()
 
@@ -119,38 +125,36 @@ def main() -> None:
     lan = resolve_lan(a.bind, a.port) if a.lan else None
     if a.bind and not a.lan:
         p.error("--bind needs --lan")
-    app = build_app(engine, Path(a.data_dir) if a.data_dir else default_data_dir(), demo, a.lang or ("en-US"), lan)
+    app = build_app(engine, Path(a.data_dir) if a.data_dir else default_data_dir(), demo, a.lang or ("en-US"), lan, a.dev_emulator)
     if a.overlay:
         exe = _overlay_exe()
         if not exe:
             print("overlay not built: cd overlay && cargo build --release")
         elif _already_running(a.port):
             # a second click on the icon: reuse the running backend, just open another window
-            import subprocess
             print(f"lmt already running on :{a.port}; opening the window only")
             raise SystemExit(subprocess.call([exe, "--url", f"ws://127.0.0.1:{a.port}/ws"]))
         else:
             async def _overlay(_app: web.Application) -> None:
-                import subprocess
-                proc = subprocess.Popen([exe, "--url", f"ws://127.0.0.1:{a.port}/ws"])
-                _app["overlay"] = proc
+                    proc = subprocess.Popen([exe, "--url", f"ws://127.0.0.1:{a.port}/ws"])
+                _app[OVERLAY] = proc
 
                 async def watch() -> None:        # closing the window quits the whole app
                     while proc.poll() is None:
                         await asyncio.sleep(0.5)
                     # same path as Ctrl-C, so aiohttp runs its cleanup (which stops the engine)
                     signal.raise_signal(signal.SIGINT)
-                _app["overlay_watch"] = asyncio.create_task(watch())
+                _app[OVERLAY_WATCH] = asyncio.create_task(watch())
 
             async def _overlay_stop(_app: web.Application) -> None:
-                proc = _app.get("overlay")
+                proc = _app.get(OVERLAY)
                 if proc and proc.poll() is None:
                     proc.terminate()
             app.on_startup.append(_overlay)
             app.on_cleanup.append(_overlay_stop)
     if a.window:
         async def _window(_app: web.Application) -> None:
-            import shutil, subprocess
+            import shutil
             browser = next((b for b in ("google-chrome", "chromium", "brave") if shutil.which(b)), None)
             url = f"http://127.0.0.1:{a.port}"
             if browser:

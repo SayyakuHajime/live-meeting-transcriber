@@ -24,6 +24,10 @@ from urllib.parse import urlsplit
 from aiohttp import web
 
 LOCAL_NAMES = {"127.0.0.1", "localhost", "[::1]", "::1"}
+EMULATOR_HOST = "10.0.2.2"      # how the Android emulator sees this computer; only accepted with --dev-emulator
+
+IS_LOOPBACK = web.RequestKey("is_loopback", bool)
+DEVICE_ID = web.RequestKey("device_id", str)
 
 
 def allowed_names(extra: str | None = None) -> set[str]:
@@ -85,7 +89,7 @@ def guard(names: set[str] | None = None, auth: Authenticator | None = None,
           is_loopback: Callable[[web.Request], bool] = peer_is_loopback):
     """Host and Origin checks; with `auth`, clients that are not on this computer must also present a device token.
 
-    Sets `request["is_loopback"]` and `request["device_id"]` ("" for loopback) for the handlers."""
+    Sets `request[IS_LOOPBACK]` and `request[DEVICE_ID]` ("" for loopback) for the handlers."""
     allowed = names if names is not None else allowed_names()
 
     @web.middleware
@@ -93,14 +97,14 @@ def guard(names: set[str] | None = None, auth: Authenticator | None = None,
         reason = check(request.headers.get("Host", ""), request.headers.get("Origin"), allowed)
         if reason:
             raise web.HTTPForbidden(text=reason)
-        local = request["is_loopback"] = is_loopback(request)
-        request["device_id"] = ""
+        local = request[IS_LOOPBACK] = is_loopback(request)
+        request[DEVICE_ID] = ""
         if auth is not None and not local and (request.method, request.path) != PUBLIC_REMOTE:
             token = bearer(request)
             dev = auth.authenticate(token) if token else None
             if not dev:
                 raise web.HTTPUnauthorized(text="pair this device first", headers={"WWW-Authenticate": "Bearer"})
-            request["device_id"] = dev["id"]
+            request[DEVICE_ID] = dev["id"]
         return await handler(request)
 
     return middleware
