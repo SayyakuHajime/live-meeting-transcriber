@@ -3,7 +3,8 @@
 // It talks to the Python backend over /ws (live events) and HTTP (/api/toggle).
 mod tokens;
 
-use std::collections::HashMap;
+use std::borrow::Cow;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 
 use iced::futures::{SinkExt, StreamExt};
@@ -52,9 +53,35 @@ fn args() -> &'static Args {
     })
 }
 
-/// "ws://127.0.0.1:8700/ws" -> ("127.0.0.1:8700")
-fn host_port() -> String {
-    args().url.trim_start_matches("ws://").trim_start_matches("wss://").split('/').next().unwrap_or("127.0.0.1:8700").to_string()
+/// "ws://127.0.0.1:8700/ws" -> "127.0.0.1:8700"
+fn host_port() -> &'static str {
+    args().url.trim_start_matches("ws://").trim_start_matches("wss://").split('/').next().unwrap_or("127.0.0.1:8700")
+}
+
+fn debug_enabled() -> bool {
+    static D: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *D.get_or_init(|| std::env::var_os("LMT_DEBUG").is_some())
+}
+
+fn assign_str(dst: &mut String, src: &str) {
+    if dst != src {
+        dst.clear();
+        dst.push_str(src);
+    }
+}
+
+fn upsert_str(map: &mut HashMap<String, String>, key: &str, val: &str) -> bool {
+    if let Some(existing) = map.get_mut(key) {
+        if existing == val {
+            return false;
+        }
+        existing.clear();
+        existing.push_str(val);
+        true
+    } else {
+        map.insert(key.to_string(), val.to_string());
+        true
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -166,6 +193,7 @@ struct Turn {
     text: String,
     /// (text, language) pieces, so each language gets its own colour.
     runs: Vec<Run>,
+    has_ruby: bool,
     romaji: String,
     end: f64,
 }
@@ -178,7 +206,8 @@ struct App {
     engine: String,
     detail: String,
     names: HashMap<String, String>,
-    turns: Vec<Turn>,
+    turns: VecDeque<Turn>,
+    romaji_turns: usize,
     partial: HashMap<String, String>,
     last_sys: String,
     lag: f64,
@@ -203,7 +232,7 @@ struct App {
 
 #[derive(Clone)]
 struct Frozen {
-    turns: Vec<Turn>,
+    turns: VecDeque<Turn>,
     partial: HashMap<String, String>,
 }
 
@@ -215,27 +244,56 @@ impl App {
     /// Append a finished line. Same speaker AND a short pause -> same paragraph; a longer silence starts a new one.
     fn push(&mut self, speaker: &str, text: &str, lang: &str, ruby: Vec<(String, String)>, romaji: &str, start: f64, end: f64) {
         let gap = args().pause;
-        match self.turns.last_mut() {
+        let has_ruby = !ruby.is_empty();
+        match self.turns.back_mut() {
             Some(t) if t.speaker == speaker && start - t.end <= gap => {
                 let tight = t.text.chars().last().is_some_and(is_cjk) || text.chars().next().is_some_and(is_cjk);
                 join_text(&mut t.text, text);
-                let sep = if tight { "" } else { " " };
-                t.runs.push(Run { text: format!("{sep}{text}"), lang: lang.to_string(), ruby });
+                let run_text = if tight {
+                    text.to_string()
+                } else {
+                    let mut s = String::with_capacity(text.len() + 1);
+                    s.push(' ');
+                    s.push_str(text);
+                    s
+                };
+                t.runs.push(Run { text: run_text, lang: lang.to_string(), ruby });
+                if has_ruby {
+                    t.has_ruby = true;
+                }
                 if !romaji.is_empty() {
-                    if !t.romaji.is_empty() {
+                    if t.romaji.is_empty() {
+                        self.romaji_turns += 1;
+                    } else {
                         t.romaji.push(' ');
                     }
                     t.romaji.push_str(romaji);
                 }
                 t.end = end;
             }
-            _ => self.turns.push(Turn { speaker: speaker.to_string(), text: text.to_string(), runs: vec![Run { text: text.to_string(), lang: lang.to_string(), ruby }], romaji: romaji.to_string(), end }),
+            _ => {
+                if !romaji.is_empty() {
+                    self.romaji_turns += 1;
+                }
+                self.turns.push_back(Turn {
+                    speaker: speaker.to_string(),
+                    text: text.to_string(),
+                    runs: vec![Run { text: text.to_string(), lang: lang.to_string(), ruby }],
+                    has_ruby,
+                    romaji: romaji.to_string(),
+                    end,
+                });
+            }
         }
         if self.turns.len() > 200 {
-            self.turns.remove(0);
+            if let Some(old) = self.turns.pop_front() {
+                if !old.romaji.is_empty() {
+                    self.romaji_turns = self.romaji_turns.saturating_sub(1);
+                }
+            }
         }
         if speaker != "you" {
-            self.last_sys = speaker.to_string();
+            assign_str(&mut self.last_sys, speaker);
         }
     }
 
@@ -243,7 +301,7 @@ impl App {
         if let Some(arr) = speakers.as_array() {
             for s in arr {
                 if let (Some(k), Some(n)) = (s["key"].as_str(), s["name"].as_str()) {
-                    self.names.insert(k.to_string(), n.to_string());
+                    upsert_str(&mut self.names, k, n);
                 }
             }
         }
@@ -251,10 +309,11 @@ impl App {
 
     fn load_session(&mut self, sess: &Value) {
         self.turns.clear();
+        self.romaji_turns = 0;
         if let Some(o) = sess["names"].as_object() {
             for (k, v) in o {
                 if let Some(n) = v.as_str() {
-                    self.names.insert(k.clone(), n.to_string());
+                    upsert_str(&mut self.names, k, n);
                 }
             }
         }
@@ -268,8 +327,8 @@ impl App {
     fn apply(&mut self, m: &Value) {
         match m["type"].as_str().unwrap_or("") {
             "state" => {
-                self.engine = m["engine"]["status"].as_str().unwrap_or("stopped").to_string();
-                self.detail = m["engine"]["detail"].as_str().unwrap_or("").to_string();
+                assign_str(&mut self.engine, m["engine"]["status"].as_str().unwrap_or("stopped"));
+                assign_str(&mut self.detail, m["engine"]["detail"].as_str().unwrap_or(""));
                 self.recording = m["recording"].as_bool().unwrap_or(false);
                 if m["session"].is_object() {
                     self.load_session(&m["session"]);
@@ -283,7 +342,7 @@ impl App {
                 }
             }
             "partial" => {
-                self.partial.insert(m["channel"].as_str().unwrap_or("sys").to_string(), m["text"].as_str().unwrap_or("").to_string());
+                upsert_str(&mut self.partial, m["channel"].as_str().unwrap_or("sys"), m["text"].as_str().unwrap_or(""));
             }
             "final" => {
                 self.names_from(&m["speakers"]);
@@ -300,19 +359,19 @@ impl App {
                 self.mic = m["mic"].as_f64().unwrap_or(0.0);
                 self.sys = m["sys"].as_f64().unwrap_or(0.0);
             }
-            "error" | "warn" => self.note = m["message"].as_str().unwrap_or("").to_string(),
+            "error" | "warn" => assign_str(&mut self.note, m["message"].as_str().unwrap_or("")),
             _ => {}
         }
     }
 
-    fn name(&self, key: &str) -> String {
+    fn name<'a>(&'a self, key: &str) -> Cow<'a, str> {
         if let Some(n) = self.names.get(key) {
-            return n.clone();
+            return Cow::Borrowed(n.as_str());
         }
         match key {
-            "you" => "You".into(),
-            "others" => "Others".into(),
-            k => format!("Speaker {}", k.split(':').nth(1).unwrap_or("?")),
+            "you" => Cow::Borrowed("You"),
+            "others" => Cow::Borrowed("Others"),
+            k => Cow::Owned(format!("Speaker {}", k.split(':').nth(1).unwrap_or("?"))),
         }
     }
 }
@@ -336,25 +395,26 @@ fn ruby_of(seg: &Value) -> Vec<(String, String)> {
 
 /// Turn body: coloured text, or (when it has kanji) furigana cells above each piece, wrapping like text.
 fn turn_body<'a>(t: &'a Turn, f: f32) -> Element<'a, Message> {
-    if t.runs.iter().all(|r| r.ruby.is_empty()) {
-        return rich_text(t.runs.iter().map(|r| span(r.text.clone()).color(lang_color(&r.lang))).collect::<Vec<Span<'_, ()>>>()).size(f).into();
+    if !t.has_ruby {
+        return rich_text(t.runs.iter().map(|r| span(r.text.as_str()).color(lang_color(&r.lang))).collect::<Vec<Span<'a, ()>>>()).size(f).into();
     }
-    let cell = |top: String, base: String, c: Color| -> Element<'a, Message> {
-        column![text(if top.is_empty() { " ".to_string() } else { top }).size(f * 0.5).color(Color { a: 0.85, ..c }), text(base).size(f).color(c)].align_x(iced::Alignment::Center).into()
+    let cell = |top: &'a str, base: &'a str, c: Color| -> Element<'a, Message> {
+        column![text(if top.is_empty() { " " } else { top }).size(f * 0.5).color(Color { a: 0.85, ..c }), text(base).size(f).color(c)].align_x(iced::Alignment::Center).into()
     };
-    let mut cells: Vec<Element<'a, Message>> = vec![];
+    let cap = t.runs.iter().map(|r| if r.ruby.is_empty() { 4 } else { r.ruby.len() + 1 }).sum();
+    let mut cells: Vec<Element<'a, Message>> = Vec::with_capacity(cap);
     for r in &t.runs {
         let c = lang_color(&r.lang);
         if r.ruby.is_empty() {
             for w in r.text.split_inclusive(' ') {
-                cells.push(cell(String::new(), w.to_string(), c));
+                cells.push(cell("", w, c));
             }
         } else {
             if r.text.starts_with(' ') {
-                cells.push(cell(String::new(), " ".to_string(), c));     // the space between the previous run and this one
+                cells.push(cell("", " ", c)); // the space between the previous run and this one
             }
             for (surf, rd) in &r.ruby {
-                cells.push(cell(rd.clone(), surf.clone(), c));
+                cells.push(cell(rd.as_str(), surf.as_str(), c));
             }
         }
     }
@@ -381,11 +441,6 @@ fn join_text(a: &mut String, b: &str) {
         a.push(' ');
     }
     a.push_str(b);
-}
-
-fn clock(sec: f64) -> String {
-    let s = sec as u64;
-    format!("{:02}:{:02}", s / 60, s % 60)
 }
 
 // Colours, radii and alphas come from design/tokens.json (generated into tokens.rs).
@@ -417,9 +472,9 @@ enum Icon {
 }
 
 fn icon<'a>(kind: Icon, size: f32, color: Color) -> Element<'a, Message> {
-    static H: std::sync::OnceLock<Vec<svg::Handle>> = std::sync::OnceLock::new();
+    static H: std::sync::OnceLock<[svg::Handle; 8]> = std::sync::OnceLock::new();
     let hs = H.get_or_init(|| {
-        vec![
+        [
             icon_svg(r#"<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>"#),
             icon_svg(r#"<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>"#),
             icon_svg(r##"<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="#fff"/>"##),
@@ -512,7 +567,7 @@ async fn http_post(path: &'static str) -> Result<String, String> {
 
 // ───────────── update ─────────────
 fn update(app: &mut App, msg: Message) -> Task<Message> {
-    if std::env::var_os("LMT_DEBUG").is_some() && matches!(msg, Message::Press(_) | Message::Release | Message::Settle | Message::Toggle | Message::Toggled(_)) {
+    if debug_enabled() && matches!(msg, Message::Press(_) | Message::Release | Message::Settle | Message::Toggle | Message::Toggled(_)) {
         eprintln!("{:?} cursor=({:.0},{:.0}) grab=({:.0},{:.0}) saved=({},{}) drag={:?}", msg, app.cursor.x, app.cursor.y, app.grab.x, app.grab.y, app.saved.left, app.saved.top, app.drag);
     }
     match msg {
@@ -521,12 +576,12 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
             if !c {
                 app.recording = false;
                 app.partial.clear();
-                app.engine = "stopped".into();
+                assign_str(&mut app.engine, "stopped");
             }
         }
         Message::Ws(Event::Server(v)) => app.apply(&v),
         Message::Cursor(p) => {
-            if std::env::var_os("LMT_DEBUG").is_some() && app.drag.is_some() {
+            if debug_enabled() && app.drag.is_some() {
                 eprintln!("cursor=({:.0},{:.0}) grab=({:.0},{:.0}) saved=({},{})", p.x, p.y, app.grab.x, app.grab.y, app.saved.left, app.saved.top);
             }
             app.cursor = p;
@@ -640,20 +695,21 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
             let _ = std::process::Command::new("xdg-open").arg(format!("http://{}", host_port())).spawn();
         }
         Message::Copy => {
-            let body: String = app
-                .turns
-                .iter()
-                .map(|t| {
-                    let mut s = format!("{}: {}", app.name(&t.speaker), t.text);
-                    if app.saved.romaji && !t.romaji.is_empty() {
-                        s.push_str(&format!("\n{}", t.romaji));
-                    }
-                    s
-                })
-                .collect::<Vec<_>>()
-                .join("\n\n");
+            let mut body = String::new();
+            for (i, t) in app.turns.iter().enumerate() {
+                if i > 0 {
+                    body.push_str("\n\n");
+                }
+                body.push_str(&app.name(&t.speaker));
+                body.push_str(": ");
+                body.push_str(&t.text);
+                if app.saved.romaji && !t.romaji.is_empty() {
+                    body.push('\n');
+                    body.push_str(&t.romaji);
+                }
+            }
             if body.is_empty() {
-                app.note = "Nothing to copy yet".into();
+                assign_str(&mut app.note, "Nothing to copy yet");
                 return Task::none();
             }
             // Wayland only lets a window with keyboard focus set the clipboard; this one takes none,
@@ -683,26 +739,64 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
 
 fn subscription(app: &App) -> Subscription<Message> {
     let ws = Subscription::run(|| {
-        iced::stream::channel(64, async |mut out| loop {
-            if let Ok((mut ws, _)) = tokio_tungstenite::connect_async(args().url.as_str()).await {
-                let _ = out.send(Message::Ws(Event::Connected(true))).await;
-                while let Some(Ok(frame)) = ws.next().await {
-                    if let WsMessage::Text(t) = frame {
-                        if let Ok(v) = serde_json::from_str::<Value>(t.as_str()) {
-                            let _ = out.send(Message::Ws(Event::Server(v))).await;
+        iced::stream::channel(64, async |mut out| {
+            let mut last_partial: HashMap<String, String> = HashMap::new();
+            loop {
+                if let Ok((mut ws, _)) = tokio_tungstenite::connect_async(args().url.as_str()).await {
+                    let mut ws_recording = false;
+                    let mut last_levels: Option<(u64, i64, bool)> = None;
+                    last_partial.clear();
+                    let _ = out.send(Message::Ws(Event::Connected(true))).await;
+                    while let Some(Ok(frame)) = ws.next().await {
+                        if let WsMessage::Text(t) = frame {
+                            if let Ok(v) = serde_json::from_str::<Value>(t.as_str()) {
+                                match v["type"].as_str().unwrap_or("") {
+                                    "state" | "recording" => {
+                                        ws_recording = v["recording"].as_bool().unwrap_or(false);
+                                        last_levels = None;
+                                        last_partial.clear();
+                                    }
+                                    "partial" => {
+                                        let ch = v["channel"].as_str().unwrap_or("sys");
+                                        let tx = v["text"].as_str().unwrap_or("");
+                                        if !upsert_str(&mut last_partial, ch, tx) {
+                                            continue;
+                                        }
+                                    }
+                                    "levels" => {
+                                        if !ws_recording {
+                                            continue;
+                                        }
+                                        let elapsed = v["elapsed"].as_f64().unwrap_or(0.0) as u64;
+                                        let lag = v["lag"].as_f64().unwrap_or(0.0);
+                                        let key = (elapsed, (lag * 10.0).round() as i64, lag >= 0.1);
+                                        if last_levels == Some(key) {
+                                            continue;
+                                        }
+                                        last_levels = Some(key);
+                                    }
+                                    _ => {}
+                                }
+                                let _ = out.send(Message::Ws(Event::Server(v))).await;
+                            }
                         }
                     }
+                    let _ = out.send(Message::Ws(Event::Connected(false))).await;
                 }
-                let _ = out.send(Message::Ws(Event::Connected(false))).await;
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             }
-            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         })
     });
-    let input = iced::event::listen_with(|e, _, _| match e {
-        iced::Event::Mouse(mouse::Event::CursorMoved { position }) => Some(Message::Cursor(position)),
-        iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => Some(Message::Release),
-        _ => None,
-    });
+    // Only listen to mouse movement / release during an active drag or settle so hovering never triggers redraws.
+    let input = if app.drag.is_some() || app.settle {
+        iced::event::listen_with(|e, _, _| match e {
+            iced::Event::Mouse(mouse::Event::CursorMoved { position }) => Some(Message::Cursor(position)),
+            iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => Some(Message::Release),
+            _ => None,
+        })
+    } else {
+        Subscription::none()
+    };
     // The blink only runs while something is blinking, so an idle window does not redraw.
     let tick = if app.recording || app.copied_until.is_some() {
         iced::time::every(std::time::Duration::from_millis(550)).map(|_| Message::Tick)
@@ -719,16 +813,17 @@ fn view(app: &App) -> Element<'_, Message> {
     let side = if micro { 10.0 } else { 16.0 };
 
     // ── header: status | drag handle | controls
-    let (dot, status) = if !app.connected {
-        (STATUS_ERROR, "Backend offline".to_string())
+    let (dot, status): (Color, Cow<'_, str>) = if !app.connected {
+        (STATUS_ERROR, Cow::Borrowed("Backend offline"))
     } else if app.engine == "starting" {
-        (STATUS_LOADING, if app.detail.is_empty() { "Loading model".to_string() } else { app.detail.clone() })
+        (STATUS_LOADING, Cow::Borrowed(if app.detail.is_empty() { "Loading model" } else { app.detail.as_str() }))
     } else if app.engine != "ready" {
-        (STATUS_ERROR, format!("Engine {}", app.engine))
+        (STATUS_ERROR, Cow::Owned(format!("Engine {}", app.engine)))
     } else if app.recording {
-        (STATUS_LIVE, format!("Live {}", clock(app.elapsed)))
+        let s = app.elapsed as u64;
+        (STATUS_LIVE, Cow::Owned(format!("Live {:02}:{:02}", s / 60, s % 60)))
     } else {
-        (STATUS_READY, "Ready".to_string())
+        (STATUS_READY, Cow::Borrowed("Ready"))
     };
     let dot_a = if app.recording && !app.pulse { 0.35 } else { 1.0 };
     let lag_pill: Element<'_, Message> = if app.recording && app.lag >= 0.1 && !micro {
@@ -746,7 +841,7 @@ fn view(app: &App) -> Element<'_, Message> {
             .center_x(Length::Fill)
             .into()
     };
-    let romaji_btn: Element<'_, Message> = if !micro && app.turns.iter().any(|t| !t.romaji.is_empty()) {
+    let romaji_btn: Element<'_, Message> = if !micro && app.romaji_turns > 0 {
         button(text("Romaji").size(11)).padding([3, 8]).style(pill_style(tint(INK, if app.saved.romaji { 0.14 } else { 0.05 }), if app.saved.romaji { INK } else { MUTED })).on_press(Message::ToggleRomaji).into()
     } else {
         Space::new().into()
@@ -779,7 +874,7 @@ fn view(app: &App) -> Element<'_, Message> {
     .interaction(mouse::Interaction::Grab);
 
     // ── transcript (frozen copy while the reader is scrolled up)
-    let (turns, partial): (&[Turn], &HashMap<String, String>) = match &app.frozen {
+    let (turns, partial): (&VecDeque<Turn>, &HashMap<String, String>) = match &app.frozen {
         Some(fz) => (&fz.turns, &fz.partial),
         None => (&app.turns, &app.partial),
     };
@@ -797,21 +892,24 @@ fn view(app: &App) -> Element<'_, Message> {
         }
         turn = turn.push(turn_body(t, f));
         if app.saved.romaji && !t.romaji.is_empty() {
-            turn = turn.push(text(t.romaji.clone()).size(f * 0.8).line_height(lh).color(MUTED));
+            turn = turn.push(text(t.romaji.as_str()).size(f * 0.8).line_height(lh).color(MUTED));
         }
         col = col.push(container(turn).padding(Padding { top: if prev == Some(t.speaker.as_str()) { 6.0 } else { 0.0 }, ..Padding::ZERO }));
         prev = Some(t.speaker.as_str());
     }
     for ch in ["sys", "mic"] {
         if let Some(p) = partial.get(ch).filter(|p| !p.is_empty()) {
-            let who = if ch == "mic" { "you".to_string() } else if app.last_sys.is_empty() { "others".into() } else { app.last_sys.clone() };
+            let who = if ch == "mic" { "you" } else if app.last_sys.is_empty() { "others" } else { app.last_sys.as_str() };
             let caret = if app.pulse || !app.recording { "▏" } else { " " };
             let mut part = column![].spacing(0);
-            if prev != Some(who.as_str()) {
-                part = part.push(container(speaker_header(app, &who)).padding(Padding { top: if prev.is_some() { 10.0 } else { 0.0 }, right: 0.0, bottom: 3.0, left: 0.0 }));
+            if prev != Some(who) {
+                part = part.push(container(speaker_header(app, who)).padding(Padding { top: if prev.is_some() { 10.0 } else { 0.0 }, right: 0.0, bottom: 3.0, left: 0.0 }));
             }
-            part = part.push(text(format!("{p}{caret}")).size(f).line_height(lh).color(MUTED));
-            col = col.push(container(part).padding(Padding { top: if prev == Some(who.as_str()) { 6.0 } else { 0.0 }, ..Padding::ZERO }));
+            let mut line = String::with_capacity(p.len() + caret.len());
+            line.push_str(p);
+            line.push_str(caret);
+            part = part.push(text(line).size(f).line_height(lh).color(MUTED));
+            col = col.push(container(part).padding(Padding { top: if prev == Some(who) { 6.0 } else { 0.0 }, ..Padding::ZERO }));
             prev = Some("");
         }
     }
@@ -846,7 +944,7 @@ fn view(app: &App) -> Element<'_, Message> {
         if ready { b.on_press(Message::Toggle).into() } else { b.into() }
     };
     let copied = app.copied_until.is_some();
-    let note: Element<'_, Message> = if micro || app.note.is_empty() { Space::new().into() } else { text(app.note.clone()).size(12).color(DANGER).into() };
+    let note: Element<'_, Message> = if micro || app.note.is_empty() { Space::new().into() } else { text(app.note.as_str()).size(12).color(DANGER).into() };
     let footer = row![
         rec,
         note,
@@ -878,12 +976,14 @@ fn view(app: &App) -> Element<'_, Message> {
     });
     let fade_layer = container(column![Space::new().height(40), fade]).width(Length::Fill).height(Length::Fill).padding([0, 1]);
 
-    let mut layers: Vec<Element<'_, Message>> = vec![panel.into(), fade_layer.into()];
+    let mut layers: Vec<Element<'_, Message>> = Vec::with_capacity(5);
+    layers.push(panel.into());
+    layers.push(fade_layer.into());
 
     // Jump to live (only while the transcript is held still)
     if let Some(fz) = &app.frozen {
         let fresh = app.turns.len().saturating_sub(fz.turns.len());
-        let label = if fresh > 0 { format!("Jump to live  ·  {fresh} new") } else { "Jump to live".to_string() };
+        let label: Cow<'static, str> = if fresh > 0 { Cow::Owned(format!("Jump to live  ·  {fresh} new")) } else { Cow::Borrowed("Jump to live") };
         let pill = button(row![text(label).size(13).font(MEDIUM), icon(Icon::Down, 14.0, INK)].spacing(6).align_y(iced::Alignment::Center))
             .padding([7, 14])
             .style(|_, status| {
@@ -993,5 +1093,36 @@ mod tests {
         app.push("sys:1", "two", "en", vec![], "", 1.5, 2.0);
         app.push("sys:1", "three", "en", vec![], "", 6.0, 7.0);
         assert_eq!(app.turns.len(), 2);
+    }
+
+    #[test]
+    fn romaji_and_ruby_counters_stay_in_sync_across_merges_and_eviction() {
+        let mut app = App::default();
+        app.push("sys:1", "hello", "en", vec![], "", 0.0, 1.0);
+        assert_eq!(app.romaji_turns, 0);
+        assert!(!app.turns[0].has_ruby);
+
+        // Merge into the same turn with ruby + romaji
+        app.push("sys:1", "日本語", "ja", vec![("日本語".into(), "にほんご".into())], "nihongo", 1.5, 2.0);
+        assert_eq!(app.turns.len(), 1);
+        assert_eq!(app.romaji_turns, 1);
+        assert!(app.turns[0].has_ruby);
+
+        // Push 200 plain turns to evict the first turn
+        for i in 1..=200 {
+            let t = (i as f64) * 10.0;
+            app.push("sys:2", "plain", "en", vec![], "", t, t + 1.0);
+        }
+        assert_eq!(app.turns.len(), 200);
+        assert_eq!(app.romaji_turns, 0);
+    }
+
+    #[test]
+    fn upsert_str_detects_unchanged_values() {
+        let mut m = HashMap::new();
+        assert!(upsert_str(&mut m, "sys", "hello"));
+        assert!(!upsert_str(&mut m, "sys", "hello"));
+        assert!(upsert_str(&mut m, "sys", "hello world"));
+        assert_eq!(m.get("sys").map(String::as_str), Some("hello world"));
     }
 }
