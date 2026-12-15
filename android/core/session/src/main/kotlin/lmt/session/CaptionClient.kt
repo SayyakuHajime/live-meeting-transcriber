@@ -38,8 +38,11 @@ class CaptionClient(
     private val scope: CoroutineScope,
     /** Sent as `Authorization: Bearer` on the WebSocket handshake; null for a loopback/dev server. */
     private val token: String? = null,
-    private val http: OkHttpClient = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).pingInterval(20, TimeUnit.SECONDS).build(),
+    /** Expected SHA-256 hex fingerprint of the server's TLS cert; null for plain `ws://` (loopback/dev). */
+    private val fingerprint: String? = null,
+    baseHttp: OkHttpClient = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).pingInterval(20, TimeUnit.SECONDS).build(),
 ) : CaptionSource {
+    private val http: OkHttpClient = pinnedOkHttpClient(baseHttp, fingerprint)
     private val _state = MutableStateFlow(SessionState())
     override val state: StateFlow<SessionState> = _state
     private val ambientFlow = kotlinx.coroutines.flow.MutableSharedFlow<ServerMessage.Ambient>(extraBufferCapacity = 8, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
@@ -48,16 +51,20 @@ class CaptionClient(
     @Volatile private var socket: WebSocket? = null
     /** The server answered 401/403 to the handshake: the token is revoked, retrying cannot help. */
     @Volatile private var rejected = false
+    /** The server presented a certificate with a different SHA-256 fingerprint: fail closed, do not retry. */
+    @Volatile private var certMismatch = false
     private var job: Job? = null
 
     override fun connect() {
         if (job?.isActive == true) return
         rejected = false
+        certMismatch = false
         job = scope.launch {
             var attempt = 0
             while (isActive) {
                 _state.update { it.copy(connection = Connection.Connecting) }
                 val opened = runOnce()
+                if (certMismatch) { _state.update { it.copy(connection = Connection.CertMismatch, partial = emptyMap()) }; return@launch }
                 if (rejected) { _state.update { it.copy(connection = Connection.Unauthorized, partial = emptyMap()) }; return@launch }
                 attempt = if (opened) 0 else attempt + 1
                 _state.update { it.copy(connection = Connection.Disconnected, partial = emptyMap()) }
@@ -81,6 +88,7 @@ class CaptionClient(
             frames().collect { ev ->
                 when (ev) {
                     is Frame.Rejected -> rejected = true
+                    is Frame.CertMismatch -> certMismatch = true
                     is Frame.Open -> { opened = true; _state.update { it.copy(connection = Connection.Connected) } }
                     is Frame.Text -> Protocol.parse(ev.text)?.let { m ->
                         if (m is ServerMessage.Ambient) ambientFlow.tryEmit(m)
@@ -92,7 +100,7 @@ class CaptionClient(
         return opened
     }
 
-    private sealed interface Frame { object Open : Frame; object Rejected : Frame; data class Text(val text: String) : Frame }
+    private sealed interface Frame { object Open : Frame; object Rejected : Frame; object CertMismatch : Frame; data class Text(val text: String) : Frame }
 
     private fun frames(): Flow<Frame> = callbackFlow {
         val ws = http.newWebSocket(Request.Builder().url(url).apply { if (token != null) header("Authorization", "Bearer $token") }.build(), object : WebSocketListener() {
@@ -100,7 +108,8 @@ class CaptionClient(
             override fun onMessage(webSocket: WebSocket, text: String) { trySend(Frame.Text(text)) }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code, reason); close() }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (response?.code == 401 || response?.code == 403) trySend(Frame.Rejected)
+                if (t.findCertMismatch() != null) trySend(Frame.CertMismatch)
+                else if (response?.code == 401 || response?.code == 403) trySend(Frame.Rejected)
                 close(t)
             }
         })

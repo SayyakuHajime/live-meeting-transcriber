@@ -67,7 +67,7 @@ class CaptionService : Service() {
         repo.state.map { Ui.of(it, startedAtMillis(it)) }.distinctUntilChanged().conflate().collect { ui ->
             // The meeting is over (or the pairing is gone): the notification has nothing left to say.
             if (ui.recording) sawRecording = true
-            if ((sawRecording && !ui.recording) || ui.connection == Connection.Unauthorized) { stopSelf(); return@collect }
+            if ((sawRecording && !ui.recording) || ui.connection == Connection.Unauthorized || ui.connection == Connection.CertMismatch) { stopSelf(); return@collect }
             promote(ui)
             val sameKind = prev?.let { it.recording == ui.recording && it.connection == ui.connection } == true
             prev = ui

@@ -58,18 +58,24 @@ fun LmtRoot(
     val state by repo.state.collectAsState()
     val pairing by repo.pairing.collectAsState()
     val authLost by repo.authLost.collectAsState()
+    val certMismatch by repo.certMismatch.collectAsState()
     val last by repo.last.collectAsState()
     val notice by repo.notice.collectAsState()
     val meetings by repo.meetings.collectAsState()
     val detail by repo.detail.collectAsState()
     val textScale by repo.textScale.collectAsState()
-    val status = (if (debuggable) debugStatus else null) ?: homeStatus(pairing != null, authLost, state)
+    val status = (if (debuggable) debugStatus else null) ?: homeStatus(pairing != null, authLost, state, certMismatch)
 
     fun go(d: Dest) { if (d in Tabs) previousTab = d.name; screen = d.name }
 
     // A deep link always opens the pairing screen so the user confirms it.
     var link by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.Saver<PairLink?, String>(
-        save = { it?.let { l -> "lmt://pair?host=${java.net.URLEncoder.encode(l.host, "UTF-8")}&code=${l.code}&id=${l.serverId.orEmpty()}" } ?: "" },
+        save = {
+            it?.let { l ->
+                val fpPart = if (l.fingerprint != null) "&fp=${l.fingerprint}" else ""
+                "lmt://pair?host=${java.net.URLEncoder.encode(l.host, "UTF-8")}&code=${l.code}&id=${l.serverId.orEmpty()}$fpPart"
+            } ?: ""
+        },
         restore = { PairLink.parse(it) })) { mutableStateOf<PairLink?>(null) }
     LaunchedEffect(pendingLink) { if (pendingLink != null) { link = pendingLink; go(Dest.Pair); onLinkShown() } }
 
@@ -126,11 +132,12 @@ fun LmtRoot(
                 onOpen = { id -> meetingId = id; repo.openMeeting(id); previousTab = Dest.Meetings.name; screen = Dest.Meeting.name })
             Dest.Meeting -> MeetingDetailScreen(detail, meetingId, textScale, onBack = { go(Dest.Meetings) }, onRetry = { repo.openMeeting(meetingId) }, export = repo::export)
             Dest.Settings -> SettingsScreen(pairing, status, state.language, version, debuggable, textScale, repo::setTextScale,
-                onPairAgain = { link = null; go(Dest.Pair) }, onUnpair = { repo.unpair(); go(Dest.Home) })
+                onPairAgain = { link = null; go(Dest.Pair) }, onUnpair = { repo.unpair(); go(Dest.Home) }, onUpdateHost = repo::updateHost)
             Dest.Live -> ViewerScreen(if (notice.isNotEmpty() && state.notice.isEmpty()) state.copy(notice = notice, noticeIsError = true) else state, pairing?.name.orEmpty(),
                 textScale, repo::setTextScale, onBack = { go(Dest.valueOf(previousTab)) }, onStart = { onStartLive(); repo.control(true) }, onStop = { repo.control(false) })
             Dest.Pair -> PairScreen(link,
-                onPair = { host, code, id -> repo.pair(host, code, id, Build.MODEL ?: "Android phone") },
+                onProbe = repo::probeHost,
+                onPair = { host, code, id, fp -> repo.pair(host, code, id, Build.MODEL ?: "Android phone", fp) },
                 onBack = { go(Dest.valueOf(previousTab)) }, onDone = { link = null; go(Dest.Home) })
         }
     }

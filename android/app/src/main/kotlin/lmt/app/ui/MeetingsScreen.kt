@@ -48,7 +48,7 @@ fun MeetingsScreen(status: HomeStatus, computer: String, meetings: MeetingsState
                 Hairline()
                 for (row in meetings.rows) { MeetingItem(row) { onOpen(row.summary.id) }; Hairline() }
             }
-            status == HomeStatus.Unreachable || status == HomeStatus.AuthLost -> Empty("Computer not reachable", "Meetings are stored on the computer. Reconnect from Home, then come back.")
+            status == HomeStatus.Unreachable || status == HomeStatus.AuthLost || status == HomeStatus.CertMismatch -> Empty("Computer not reachable", "Meetings are stored on the computer. Reconnect from Home, then come back.")
             else -> Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(48.dp), color = Tokens.rose) }
         }
     }

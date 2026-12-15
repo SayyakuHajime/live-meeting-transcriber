@@ -55,7 +55,7 @@ enum class DomeMode { Idle, Live, Outline, Breathing, Sunk, Filling, Broken, Off
 fun domeModeFor(s: HomeStatus): DomeMode = when (s) {
     HomeStatus.Ready -> DomeMode.Idle
     HomeStatus.Recording -> DomeMode.Live
-    HomeStatus.NotPaired, HomeStatus.AuthLost -> DomeMode.Outline
+    HomeStatus.NotPaired, HomeStatus.AuthLost, HomeStatus.CertMismatch -> DomeMode.Outline
     HomeStatus.Connecting -> DomeMode.Breathing
     HomeStatus.Unreachable -> DomeMode.Sunk
     HomeStatus.EngineLoading -> DomeMode.Filling

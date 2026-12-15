@@ -18,9 +18,11 @@ import lmt.session.Api
 import lmt.session.ApiResult
 import lmt.session.CaptionClient
 import lmt.session.CaptionSource
+import lmt.session.ProbeResult
 import lmt.session.SessionState
 import lmt.session.SessionSummary
 import lmt.session.normalizeHost
+import lmt.session.probeFingerprint
 
 /** The one place that owns the backend link. Screens and system surfaces only read [state] and call [source]. */
 class LmtApp : Application() {
@@ -62,6 +64,8 @@ class Repository(context: Context) {
     val pairing = MutableStateFlow(store.load())
     /** The computer answered 401: pairing was revoked there. Cleared by pairing again. */
     val authLost = MutableStateFlow(false)
+    /** The computer presented a certificate with a different SHA-256 fingerprint: fail closed until re-paired. */
+    val certMismatch = MutableStateFlow(false)
     val last = MutableStateFlow<LastMeeting?>(null)
     val notice = MutableStateFlow("")
     val meetings = MutableStateFlow<MeetingsState>(MeetingsState.Idle)
@@ -89,46 +93,70 @@ class Repository(context: Context) {
     fun connect() {
         val p = pairing.value ?: return
         current.value?.disconnect()
-        current.value = CaptionClient(urlFor(p.host), scope, p.token).also { it.connect() }
+        current.value = CaptionClient(urlFor(p.host, p.fingerprint), scope, p.token, p.fingerprint).also { it.connect() }
     }
 
     fun disconnect() { current.value?.disconnect(); current.value = null }
 
-    suspend fun pair(host: String, code: String, expectedServerId: String?, device: String): PairOutcome {
+    /** Inspects the server's TLS certificate without sending credentials (used for manual pairing). */
+    suspend fun probeHost(host: String): ProbeResult = probeFingerprint(host)
+
+    suspend fun pair(host: String, code: String, expectedServerId: String?, device: String, fingerprint: String? = null): PairOutcome {
         val h = normalizeHost(host)
         if (h.isEmpty()) return PairOutcome.Failed("Enter the computer's address, for example 192.168.1.20:8700")
-        return when (val r = api.pair(h, code, device)) {
+        return when (val r = api.pair(h, code, device, fingerprint)) {
             is ApiResult.Ok -> {
                 if (expectedServerId != null && r.value.serverId.isNotEmpty() && r.value.serverId != expectedServerId)
                     return PairOutcome.Failed("That is a different computer than the one in the QR code")
-                val p = Pairing(h, r.value.name.ifEmpty { h }, r.value.serverId, r.value.token)
-                store.save(p); authLost.value = false; last.value = null; notice.value = ""
+                val p = Pairing(h, r.value.name.ifEmpty { h }, r.value.serverId, r.value.token, fingerprint)
+                store.save(p); authLost.value = false; certMismatch.value = false; last.value = null; notice.value = ""
                 pairing.value = p
                 disconnect(); connect()
                 PairOutcome.Success
             }
             is ApiResult.Unauthorized -> PairOutcome.Failed("The computer refused the code")
+            is ApiResult.CertMismatch -> PairOutcome.Failed("The computer's security certificate did not match the QR code. Generate a fresh QR code on the computer.")
+            is ApiResult.Failed -> PairOutcome.Failed(friendly(r.message))
+        }
+    }
+
+    /** Updates the paired computer's address (e.g. after a DHCP IP change) while keeping the pinned certificate and token. */
+    suspend fun updateHost(newHost: String): PairOutcome {
+        val p = pairing.value ?: return PairOutcome.Failed("Not paired")
+        val h = normalizeHost(newHost)
+        if (h.isEmpty()) return PairOutcome.Failed("Enter the computer's address, for example 192.168.1.20:8700")
+        return when (val r = api.ping(h, p.token, p.fingerprint)) {
+            is ApiResult.Ok -> {
+                val updated = p.copy(host = h, name = r.value.name.ifEmpty { p.name })
+                store.save(updated); authLost.value = false; certMismatch.value = false; notice.value = ""
+                pairing.value = updated
+                disconnect(); connect()
+                PairOutcome.Success
+            }
+            is ApiResult.Unauthorized -> { authLost.value = true; PairOutcome.Failed("Pairing was removed on the computer.") }
+            is ApiResult.CertMismatch -> PairOutcome.Failed("A different certificate answered at that address. Pair again if the computer's certificate changed.")
             is ApiResult.Failed -> PairOutcome.Failed(friendly(r.message))
         }
     }
 
     /** Debug builds only: the emulator reaches this computer at 10.0.2.2 as a loopback client, which needs no token. */
     fun useEmulatorHost() {
-        val p = Pairing(DEV_HOST, "This computer", "", null)
-        store.save(p); authLost.value = false; pairing.value = p
+        val p = Pairing(DEV_HOST, "This computer", "", null, null)
+        store.save(p); authLost.value = false; certMismatch.value = false; pairing.value = p
         disconnect(); connect()
     }
 
     fun unpair() {
-        disconnect(); store.clear(); pairing.value = null; authLost.value = false; last.value = null; notice.value = ""; meetings.value = MeetingsState.Idle
+        disconnect(); store.clear(); pairing.value = null; authLost.value = false; certMismatch.value = false; last.value = null; notice.value = ""; meetings.value = MeetingsState.Idle
     }
 
     /** Start/stop through the documented HTTP endpoints: the server picks the default mic and speaker monitor. */
     fun control(start: Boolean) {
         val p = pairing.value ?: return
         scope.launch {
-            when (val r = api.control(p.host, p.token, start)) {
+            when (val r = api.control(p.host, p.token, start, p.fingerprint)) {
                 is ApiResult.Unauthorized -> authLost.value = true
+                is ApiResult.CertMismatch -> certMismatch.value = true
                 is ApiResult.Failed -> if (start) notice.value = "Start failed: ${friendly(r.message)}"
                 is ApiResult.Ok -> notice.value = ""
             }
@@ -138,10 +166,11 @@ class Repository(context: Context) {
     fun refreshLast() {
         val p = pairing.value ?: return
         scope.launch {
-            val list = api.sessions(p.host, p.token, limit = 3)
+            val list = api.sessions(p.host, p.token, limit = 3, fingerprint = p.fingerprint)
             if (list is ApiResult.Unauthorized) { authLost.value = true; return@launch }
+            if (list is ApiResult.CertMismatch) { certMismatch.value = true; return@launch }
             val s = (list as? ApiResult.Ok)?.value?.firstOrNull { !it.live } ?: run { last.value = null; return@launch }
-            val detail = (api.session(p.host, p.token, s.id) as? ApiResult.Ok)?.value
+            val detail = (api.session(p.host, p.token, s.id, p.fingerprint) as? ApiResult.Ok)?.value
             last.value = LastMeeting(s, detail?.segments?.takeLast(2)?.map { it.text }.orEmpty())
         }
     }
@@ -151,14 +180,15 @@ class Repository(context: Context) {
         val p = pairing.value ?: run { meetings.value = MeetingsState.Idle; return }
         if (meetings.value !is MeetingsState.Loaded) meetings.value = MeetingsState.Loading
         scope.launch {
-            when (val list = api.sessions(p.host, p.token, limit = 30)) {
+            when (val list = api.sessions(p.host, p.token, limit = 30, fingerprint = p.fingerprint)) {
                 is ApiResult.Unauthorized -> { authLost.value = true; meetings.value = MeetingsState.Idle }
+                is ApiResult.CertMismatch -> { certMismatch.value = true; meetings.value = MeetingsState.Idle }
                 is ApiResult.Failed -> meetings.value = MeetingsState.Failed(friendly(list.message))
                 is ApiResult.Ok -> {
                     val finished = list.value.filter { !it.live }
                     val rows = finished.mapIndexed { i, s ->
                         async(Dispatchers.IO) {
-                            val lines = if (i < 12) (api.session(p.host, p.token, s.id) as? ApiResult.Ok)?.value?.segments?.takeLast(2)?.map { it.text }.orEmpty() else emptyList()
+                            val lines = if (i < 12) (api.session(p.host, p.token, s.id, p.fingerprint) as? ApiResult.Ok)?.value?.segments?.takeLast(2)?.map { it.text }.orEmpty() else emptyList()
                             MeetingRow(s, lines)
                         }
                     }.awaitAll()
@@ -173,8 +203,9 @@ class Repository(context: Context) {
         val p = pairing.value ?: return
         detail.value = DetailState.Loading
         scope.launch {
-            when (val r = api.session(p.host, p.token, id)) {
+            when (val r = api.session(p.host, p.token, id, p.fingerprint)) {
                 is ApiResult.Unauthorized -> { authLost.value = true; detail.value = DetailState.Failed("Pairing was removed on the computer.") }
+                is ApiResult.CertMismatch -> { certMismatch.value = true; detail.value = DetailState.Failed("The computer's security certificate changed. Pair again.") }
                 is ApiResult.Failed -> detail.value = DetailState.Failed(friendly(r.message))
                 is ApiResult.Ok -> detail.value = DetailState.Loaded((meetings.value as? MeetingsState.Loaded)?.rows?.firstOrNull { it.summary.id == id }?.summary, r.value)
             }
@@ -184,7 +215,7 @@ class Repository(context: Context) {
     /** The computer renders the export (md, txt, srt, json), so the phone and the desktop always agree. */
     suspend fun export(id: String, fmt: String): ApiResult<String> {
         val p = pairing.value ?: return ApiResult.Failed("Not paired")
-        return api.export(p.host, p.token, id, fmt)
+        return api.export(p.host, p.token, id, fmt, p.fingerprint)
     }
 
     private fun friendly(m: String) = if (m.contains("timeout", true) || m.contains("failed to connect", true) || m.contains("unreachable", true))
@@ -192,6 +223,6 @@ class Repository(context: Context) {
 
     companion object {
         const val DEV_HOST = "10.0.2.2:8700"
-        fun urlFor(host: String) = "ws://${normalizeHost(host)}/ws"
+        fun urlFor(host: String, fingerprint: String? = null) = "${if (fingerprint != null) "wss" else "ws"}://${normalizeHost(host)}/ws"
     }
 }

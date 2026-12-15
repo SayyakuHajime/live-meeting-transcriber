@@ -10,24 +10,32 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import lmt.app.PairOutcome
 import lmt.app.Pairing
 import lmt.session.HomeStatus
+import lmt.session.groupFingerprint
 
 /** Settings as a typed list: label in mono, value in the body face, hairlines between. Same language as every other page. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -35,8 +43,14 @@ import lmt.session.HomeStatus
 fun SettingsScreen(
     pairing: Pairing?, status: HomeStatus, language: String, version: String, debuggable: Boolean,
     textScaleIx: Int, onTextScale: (Int) -> Unit, onPairAgain: () -> Unit, onUnpair: () -> Unit,
+    onUpdateHost: suspend (String) -> PairOutcome = { PairOutcome.Failed("Not available") },
 ) {
     var confirm by remember { mutableStateOf(false) }
+    var editHost by remember { mutableStateOf(false) }
+    var hostDraft by remember(pairing?.host) { mutableStateOf(pairing?.host.orEmpty()) }
+    var hostBusy by remember { mutableStateOf(false) }
+    var hostError by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     PaperPage {
         ScreenHeader("Live Transcriber", "Settings")
 
@@ -47,12 +61,16 @@ fun SettingsScreen(
             FactRow("Name", pairing.name.ifEmpty { "Unnamed computer" })
             FactRow("Address", pairing.host)
             FactRow("Network", transportLabel(pairing.host))
+            FactRow("Security", if (pairing.isEncrypted) "Encrypted (TLS pinned)" else if (pairing.isDev) "Local emulator" else "Unencrypted (HTTP)")
+            if (pairing.isEncrypted) FactRow("Cert", groupFingerprint(pairing.fingerprint!!).take(19) + "…")
             FactRow("Connection", statusLine(status))
             if (language.isNotEmpty()) FactRow("Language", languageLong(language))
         }
         Spacer(Modifier.height(20.dp))
         PaperButton(if (pairing == null) "Pair with a computer" else "Pair with another computer", onPairAgain, Modifier.fillMaxWidth(), icon = Icons.Rounded.QrCodeScanner, primary = pairing == null)
         if (pairing != null) {
+            Spacer(Modifier.height(12.dp))
+            PaperButton("Update computer address", { hostDraft = pairing.host; hostError = ""; editHost = true }, Modifier.fillMaxWidth(), icon = Icons.Rounded.Edit, primary = false)
             Spacer(Modifier.height(12.dp))
             PaperButton("Unpair this phone", { confirm = true }, Modifier.fillMaxWidth(), icon = Icons.Rounded.LinkOff, primary = false, destructive = true)
         }
@@ -84,6 +102,38 @@ fun SettingsScreen(
             FactRow("Server id", pairing?.serverId?.ifEmpty { "unknown" } ?: "none")
         }
     }
+    if (editHost) AlertDialog(
+        onDismissRequest = { if (!hostBusy) editHost = false },
+        containerColor = Tokens.sumiRaised, titleContentColor = Tokens.paper, textContentColor = Tokens.paperDim,
+        title = { Text("Update computer address", style = MaterialTheme.typography.headlineSmall) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("If your computer's IP address changed, enter the new one. Your pairing token and pinned certificate stay the same.")
+                OutlinedTextField(
+                    value = hostDraft, onValueChange = { hostDraft = it; hostError = "" }, singleLine = true, enabled = !hostBusy,
+                    label = { Text("Address") }, placeholder = { Text("192.168.1.20:8700") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Tokens.paper, unfocusedTextColor = Tokens.paper,
+                        focusedBorderColor = Tokens.paper, unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
+                        focusedLabelColor = Tokens.paper, unfocusedLabelColor = Tokens.paperDim, cursorColor = Tokens.rose,
+                    ),
+                )
+                if (hostError.isNotEmpty()) Text(hostError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !hostBusy && hostDraft.isNotBlank(), onClick = {
+                hostBusy = true; hostError = ""
+                scope.launch {
+                    when (val r = onUpdateHost(hostDraft)) {
+                        is PairOutcome.Success -> { hostBusy = false; editHost = false }
+                        is PairOutcome.Failed -> { hostError = r.message; hostBusy = false }
+                    }
+                }
+            }) { Text(if (hostBusy) "Checking…" else "Save", color = Tokens.rose) }
+        },
+        dismissButton = { TextButton(enabled = !hostBusy, onClick = { editHost = false }) { Text("Cancel", color = Tokens.paper) } },
+    )
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
         containerColor = Tokens.sumiRaised, titleContentColor = Tokens.paper, textContentColor = Tokens.paperDim,
@@ -114,6 +164,7 @@ private fun statusLine(s: HomeStatus) = when (s) {
     HomeStatus.Connecting -> "Connecting…"
     HomeStatus.Unreachable -> "Not reachable right now"
     HomeStatus.AuthLost -> "Pairing was removed on the computer"
+    HomeStatus.CertMismatch -> "Security certificate changed — pair again"
     HomeStatus.TooNew -> "Computer is newer than this app"
     HomeStatus.EngineLoading -> "Connected, engine loading"
     HomeStatus.EngineOff -> "Connected, engine off"

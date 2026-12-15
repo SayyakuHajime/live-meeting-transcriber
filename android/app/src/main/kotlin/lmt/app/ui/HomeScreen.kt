@@ -87,6 +87,7 @@ private fun words(status: HomeStatus, name: String, notice: String): Words = whe
     HomeStatus.Connecting -> Words("Looking for $name…", "Make sure the transcriber is running on the computer.")
     HomeStatus.Unreachable -> Words("Can't reach $name", "The phone can't find the computer right now.")
     HomeStatus.AuthLost -> Words("Pairing was removed", "$name no longer accepts this phone. Pair again with a new code from its Settings page.")
+    HomeStatus.CertMismatch -> Words("Computer certificate changed", "$name is using a new security certificate. Pair again from its Settings page to reconnect.")
     HomeStatus.TooNew -> Words("Update the app", "The transcriber on $name is newer than this app understands.")
     HomeStatus.EngineLoading -> Words("Getting ready…", "The speech engine is loading on $name. The sun lights up when it is ready.")
     HomeStatus.EngineOff -> Words("Speech engine is off", "Start the transcriber on $name, then come back.")
@@ -104,7 +105,7 @@ fun HomeScreen(status: HomeStatus, pairing: Pairing?, state: SessionState, last:
     val compact = heightDp < 480 || widthDp < 340
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-        val showMeetingRow = status !in setOf(HomeStatus.NotPaired, HomeStatus.Unreachable, HomeStatus.AuthLost, HomeStatus.Connecting, HomeStatus.TooNew)
+        val showMeetingRow = status !in setOf(HomeStatus.NotPaired, HomeStatus.Unreachable, HomeStatus.AuthLost, HomeStatus.CertMismatch, HomeStatus.Connecting, HomeStatus.TooNew)
         val boxHeight = maxHeight
         val gutter = if (maxWidth < 360.dp) 16.dp else 24.dp
         // the dome is about 42% of the window height (never wider than the window), so it fills tall screens and shrinks on short ones
@@ -147,7 +148,7 @@ private fun StageDome(status: HomeStatus, a: HomeActions, maxWidth: Dp, w: Words
 @Composable
 private fun TopLine(status: HomeStatus, pairing: Pairing?, name: String, state: SessionState, modifier: Modifier) {
     val live = status == HomeStatus.Recording
-    val bad = status in setOf(HomeStatus.Unreachable, HomeStatus.AuthLost, HomeStatus.EngineError, HomeStatus.TooNew)
+    val bad = status in setOf(HomeStatus.Unreachable, HomeStatus.AuthLost, HomeStatus.CertMismatch, HomeStatus.EngineError, HomeStatus.TooNew)
     val dot = when { live -> Tokens.vermilion; bad -> MaterialTheme.colorScheme.error; status == HomeStatus.Ready -> Tokens.paper; else -> Tokens.paperDim.copy(alpha = 0.6f) }
     Row(modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(7.dp).background(dot, CircleShape))
@@ -206,7 +207,7 @@ private fun Details(status: HomeStatus, name: String, state: SessionState, w: Wo
                     TextButton(a.onSettings, Modifier.heightIn(min = 48.dp)) { Text("Settings") }
                 }
             }
-            HomeStatus.AuthLost -> { Spacer(Modifier.height(20.dp)); Primary(Icons.Rounded.QrCodeScanner, "Pair again", a.onPair) }
+            HomeStatus.AuthLost, HomeStatus.CertMismatch -> { Spacer(Modifier.height(20.dp)); Primary(Icons.Rounded.QrCodeScanner, "Pair again", a.onPair) }
             HomeStatus.EngineOff, HomeStatus.EngineError -> { Spacer(Modifier.height(20.dp)); Primary(Icons.Rounded.Refresh, "Retry", a.onRetry, fill = false) }
             else -> {}
         }

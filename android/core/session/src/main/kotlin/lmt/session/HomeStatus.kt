@@ -1,10 +1,11 @@
 package lmt.session
 
 /** What the home screen has to tell the user right now. One value, so every state has exactly one explanation. */
-enum class HomeStatus { NotPaired, AuthLost, Connecting, Unreachable, TooNew, EngineLoading, EngineOff, EngineError, Ready, Recording }
+enum class HomeStatus { NotPaired, AuthLost, CertMismatch, Connecting, Unreachable, TooNew, EngineLoading, EngineOff, EngineError, Ready, Recording }
 
-fun homeStatus(paired: Boolean, authLost: Boolean, s: SessionState): HomeStatus = when {
+fun homeStatus(paired: Boolean, authLost: Boolean, s: SessionState, certMismatch: Boolean = false): HomeStatus = when {
     !paired -> HomeStatus.NotPaired
+    certMismatch || s.connection == Connection.CertMismatch -> HomeStatus.CertMismatch
     authLost || s.connection == Connection.Unauthorized -> HomeStatus.AuthLost
     s.connection == Connection.Connecting -> HomeStatus.Connecting
     s.connection == Connection.Disconnected -> HomeStatus.Unreachable

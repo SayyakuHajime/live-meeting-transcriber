@@ -85,6 +85,7 @@ fun MeetingDetailScreen(
             when (val r = export(meetingId, fmt)) {
                 is ApiResult.Ok -> { then(r.value); message = label }
                 is ApiResult.Unauthorized -> message = "Pairing was removed on the computer."
+                is ApiResult.CertMismatch -> message = "The computer's security certificate changed. Pair again."
                 is ApiResult.Failed -> message = r.message
             }
             busy = false

@@ -4,7 +4,7 @@ import lmt.protocol.Segment
 import lmt.protocol.ServerMessage
 import lmt.protocol.Speaker
 
-enum class Connection { Connecting, Connected, Disconnected, Unauthorized }
+enum class Connection { Connecting, Connected, Disconnected, Unauthorized, CertMismatch }
 
 /** A run of consecutive segments from one speaker, close enough in time to read as one paragraph. */
 data class Paragraph(val speaker: String, val channel: String, val segments: List<Segment>) {
