@@ -12,12 +12,30 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        androidResources {
+            localeFilters += listOf("en", "in", "id", "ja")
+        }
     }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+    packaging {
+        resources {
+            excludes += listOf(
+                "META-INF/androidx/**",
+                "META-INF/*.kotlin_module",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
+                "kotlin/**",
+                "DebugProbesKt.bin",
+                "okhttp3/internal/publicsuffix/publicsuffixes.gz",
+            )
         }
     }
     compileOptions {

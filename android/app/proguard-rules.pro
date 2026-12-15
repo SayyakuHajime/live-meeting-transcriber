@@ -16,11 +16,19 @@
     *** Companion;
 }
 
-# Keep Jetpack Glance ActionCallback classes instantiated by reflection
+# Keep Glance widget receiver and ActionCallback instantiated by reflection
+-keep class lmt.app.widget.LmtWidgetReceiver { *; }
 -keep class * implements androidx.glance.appwidget.action.ActionCallback {
     public <init>();
 }
--keep class lmt.app.widget.** { *; }
+
+# Strip debug/verbose logs in release builds
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}
 
 # Suppress optional JVM-only platform warnings from OkHttp/Coroutines
 -dontwarn org.conscrypt.**
