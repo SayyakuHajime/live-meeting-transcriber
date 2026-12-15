@@ -1,9 +1,9 @@
 """Generate platform token files from design/tokens.json.
 
-    python tools/gen_tokens.py          # rewrite overlay/src/tokens.rs
-    python tools/gen_tokens.py --check  # exit 1 if it is out of date
+    python tools/gen_tokens.py          # rewrite Rust, Kotlin, and Swift token files
+    python tools/gen_tokens.py --check  # exit 1 if any generated file is out of date
 
-Rust (overlay) and Kotlin (Android app) are generated; the Swift target is added with the iOS project.
+Generates Rust (overlay), Kotlin (Android app), and Swift (iOS app).
 """
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "design" / "tokens.json"
 RUST = ROOT / "overlay" / "src" / "tokens.rs"
 KOTLIN = ROOT / "android" / "app" / "src" / "main" / "kotlin" / "lmt" / "app" / "ui" / "Tokens.kt"
+SWIFT = ROOT / "ios" / "LmtApp" / "Tokens.swift"
 
 
 def rgb(hex_: str) -> tuple[int, int, int]:
@@ -71,9 +72,56 @@ def kotlin(tokens: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def swift(tokens: dict) -> str:
+    def camel(k: str) -> str:
+        parts = k.split("_")
+        return parts[0] + "".join(p.capitalize() for p in parts[1:])
+
+    def cap(k: str) -> str:
+        return "".join(p.capitalize() for p in k.split("_"))
+
+    out = [
+        "// GENERATED from design/tokens.json by tools/gen_tokens.py. Do not edit by hand.",
+        "import SwiftUI",
+        "",
+        "public enum Tokens {",
+    ]
+    for name, spec in tokens["color"].items():
+        out.append(f"    public static let {camel(name)} = Color(hex: 0x{spec['value'].lstrip('#').upper()})")
+    pal = ", ".join(f"Color(hex: 0x{c.lstrip('#').upper()})" for c in tokens["speaker_palette"])
+    out.append(f"    public static let speakerPalette: [Color] = [{pal}]")
+    for name, v in tokens["alpha"].items():
+        out.append(f"    public static let alpha{cap(name)}: Double = {float(v)!r}")
+    for name, v in tokens["radius"].items():
+        out.append(f"    public static let radius{cap(name)}: CGFloat = {int(v)}")
+    for name, v in tokens["type"].items():
+        out.append(f"    public static let type{cap(name)}: CGFloat = {float(v)!r}")
+    out.extend([
+        "",
+        "    public static func langColor(_ lang: String) -> Color {",
+        "        switch lang {",
+        '        case "ja": return rose',
+        '        case "en": return sky',
+        "        default: return paper",
+        "        }",
+        "    }",
+        "}",
+        "",
+        "public extension Color {",
+        "    init(hex: UInt32, opacity: Double = 1.0) {",
+        "        let r = Double((hex >> 16) & 0xFF) / 255.0",
+        "        let g = Double((hex >> 8) & 0xFF) / 255.0",
+        "        let b = Double(hex & 0xFF) / 255.0",
+        "        self.init(.sRGB, red: r, green: g, blue: b, opacity: opacity)",
+        "    }",
+        "}",
+    ])
+    return "\n".join(out) + "\n"
+
+
 def main() -> int:
     tokens = json.loads(SRC.read_text())
-    targets = [(RUST, rust(tokens)), (KOTLIN, kotlin(tokens))]
+    targets = [(RUST, rust(tokens)), (KOTLIN, kotlin(tokens)), (SWIFT, swift(tokens))]
     if "--check" in sys.argv:
         return 0 if all(p.exists() and p.read_text() == t for p, t in targets) else 1
     for path, text in targets:

@@ -44,4 +44,20 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew test assembleDebug
+      - run: ./gradlew test assembleDebug assembleRelease
+
+  ios:
+    name: iOS protocol tests & SwiftUI simulator build
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run LmtProtocol Swift tests
+        run: swift test
+      - name: Generate Xcode project and build for iOS Simulator
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project LmtApp.xcodeproj -scheme LmtApp -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
