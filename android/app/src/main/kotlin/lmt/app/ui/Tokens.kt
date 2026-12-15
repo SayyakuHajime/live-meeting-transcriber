@@ -28,7 +28,7 @@ object Tokens {
     val paperDim = Color(0xFFA3A19B)
     val vermilion = Color(0xFFF0483E)
     val domeDim = Color(0xFF3A1618)
-    val domeLine = Color(0xFF7A3033)
+    val domeLine = Color(0xFFA5444A)
     val barIdle = Color(0xFF2A2D36)
     val rose = Color(0xFFF5B8B0)
     val sky = Color(0xFF9CC4F2)

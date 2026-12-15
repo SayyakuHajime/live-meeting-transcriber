@@ -107,7 +107,8 @@ fun HomeScreen(status: HomeStatus, pairing: Pairing?, state: SessionState, last:
         val showMeetingRow = status !in setOf(HomeStatus.NotPaired, HomeStatus.Unreachable, HomeStatus.AuthLost, HomeStatus.Connecting, HomeStatus.TooNew)
         val boxHeight = maxHeight
         val gutter = if (maxWidth < 360.dp) 16.dp else 24.dp
-        val domeMax = if (compact) 168.dp else if (sideBySide) 360.dp else 340.dp
+        // the dome is about 42% of the window height (never wider than the window), so it fills tall screens and shrinks on short ones
+        val domeMax = (boxHeight * 0.42f * (300f / 210f)).coerceIn(168.dp, if (sideBySide) 360.dp else 460.dp).coerceAtMost(maxWidth - gutter * 2)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = gutter),
         ) {

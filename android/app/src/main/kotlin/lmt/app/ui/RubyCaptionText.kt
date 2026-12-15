@@ -31,15 +31,15 @@ import lmt.session.rubyRuns
 @Composable
 fun RubyCaptionText(
     text: String, ruby: List<List<String>>, color: Color, fontSize: TextUnit, modifier: Modifier = Modifier,
-    family: FontFamily? = null, weight: FontWeight? = null, lineHeightFactor: Float = 2.0f,
+    family: FontFamily? = null, weight: FontWeight? = null, lineHeightFactor: Float = 1.7f,
 ) {
     val runs = remember(text, ruby) { rubyRuns(text, ruby) }
     val annotated = runs.any { it.reading != null }
     val style = TextStyle(
         color = color, fontSize = fontSize, fontFamily = family, fontWeight = weight,
-        lineHeight = fontSize * (if (annotated) lineHeightFactor else 1.5f),
+        lineHeight = fontSize * (if (annotated) lineHeightFactor else 1.45f),
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Bottom, LineHeightStyle.Trim.None),
-        lineBreak = LineBreak.Paragraph,
+        lineBreak = LineBreak(LineBreak.Strategy.Balanced, LineBreak.Strictness.Strict, LineBreak.WordBreak.Phrase),
     )
     if (!annotated) { Text(text, style = style, modifier = modifier); return }
 
