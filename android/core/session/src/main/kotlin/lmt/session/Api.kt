@@ -109,6 +109,10 @@ class Api(private val http: OkHttpClient = OkHttpClient.Builder().connectTimeout
     suspend fun session(host: String, token: String?, id: String): ApiResult<Session> =
         call(req(host, "/api/sessions/$id", token).build()) { Protocol.json.decodeFromString<Session>(it) }
 
+    /** A saved meeting rendered by the computer: `fmt` is md, txt, srt or json. */
+    suspend fun export(host: String, token: String?, id: String, fmt: String): ApiResult<String> =
+        call(req(host, "/api/sessions/$id/export?fmt=$fmt", token).build()) { it }
+
     suspend fun control(host: String, token: String?, start: Boolean): ApiResult<Unit> =
         call(req(host, "/api/${if (start) "start" else "stop"}", token).post(ByteArray(0).toRequestBody(null)).build()) { }
 }

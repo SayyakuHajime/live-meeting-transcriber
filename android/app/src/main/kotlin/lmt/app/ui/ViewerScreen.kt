@@ -1,10 +1,13 @@
 package lmt.app.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -13,142 +16,226 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import lmt.session.Connection
 import lmt.session.SessionState
-
-private fun langColor(lang: String) = when (lang) { "ja" -> Tokens.langJa; "en" -> Tokens.langEn; else -> Tokens.ink }
-private fun speakerColor(key: String) = when {
-    key == "you" -> Tokens.speakerYou
-    key == "others" -> Tokens.speakerOthers
-    else -> Tokens.speakerPalette[(key.substringAfterLast(':').toIntOrNull() ?: 1).mod(Tokens.speakerPalette.size)]
-}
 
 fun formatElapsed(seconds: Double): String {
     val s = seconds.toInt().coerceAtLeast(0)
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%02d:%02d".format(s / 60, s % 60)
 }
 
+val TextScales = listOf(0.85f, 1f, 1.2f, 1.45f)
+val TextScaleNames = listOf("small", "normal", "large", "extra large")
+
+/**
+ * The live view: captions as large type on sumi black, nothing else competing with them. Newest line at the bottom in full strength,
+ * older lines fade upward; Japanese is rose with furigana and romaji, English sky. A slim level meter shows the room is being heard.
+ */
 @Composable
-fun ViewerScreen(state: SessionState, computer: String, onBack: () -> Unit, onStart: () -> Unit, onStop: () -> Unit) {
+fun ViewerScreen(state: SessionState, computer: String, textScaleIx: Int, onTextScale: (Int) -> Unit, onBack: () -> Unit, onStart: () -> Unit, onStop: () -> Unit) {
+    val (widthDp, heightDp) = windowDp()
+    val compact = heightDp < 480 || widthDp < 340
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val paragraphs = remember(state.segments) { state.paragraphs() }
     val partials = state.partial.filterValues { it.isNotEmpty() }
     var following by remember { mutableStateOf(true) }
+    val scaleIx = textScaleIx.coerceIn(0, TextScales.lastIndex)
     val clipboard = LocalClipboardManager.current
+    val size = (if (compact) 18f else 23f) * TextScales[scaleIx]
 
     val atEnd by remember { derivedStateOf { !list.canScrollForward } }
     // Follow the newest line until the user scrolls away; reaching the end again resumes following.
     LaunchedEffect(atEnd, list.isScrollInProgress) { if (atEnd) following = true else if (list.isScrollInProgress) following = false }
     val itemCount = paragraphs.size + if (partials.isNotEmpty()) 1 else 0
+    val lastIndex = state.segments.size - 1
     LaunchedEffect(itemCount, partials, state.segments.size) {
         if (following && itemCount > 0) list.scrollToItem(itemCount - 1, Int.MAX_VALUE)
     }
 
-    Column(Modifier.fillMaxSize().background(Tokens.surface).windowInsetsPadding(WindowInsets.statusBars)) {
-        Header(state, computer, onBack)
+    // For TalkBack: announce the newest finished sentence at most every 4 s, never the words still changing.
+    val lastFinal by rememberUpdatedState(state.segments.lastOrNull()?.let { state.speakerName(it.speaker) + ": " + it.text }.orEmpty())
+    var announce by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { while (true) { delay(4000); if (lastFinal != announce) announce = lastFinal } }
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.statusBars)) {
+        TopBar(state, compact, scaleIx, onBack, onSize = { onTextScale((scaleIx + 1) % TextScales.size) }, onCopy = {
+            clipboard.setText(AnnotatedString(paragraphs.joinToString("\n\n") { p ->
+                state.speakerName(p.speaker) + "\n" + p.segments.joinToString("\n") { it.text }
+            }))
+        })
+        LevelMeter(state, Modifier.padding(horizontal = 16.dp).padding(bottom = if (compact) 4.dp else 8.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (paragraphs.isEmpty() && partials.isEmpty()) EmptyHint(state)
             LazyColumn(
                 Modifier.fillMaxSize().fadeTopEdge(), list,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 26.dp),
             ) {
                 items(paragraphs.size, key = { paragraphs[it].key }) { i ->
                     val p = paragraphs[i]
-                    Column {
-                        SpeakerHeader(state.speakerName(p.speaker), speakerColor(p.speaker), Modifier.padding(bottom = 4.dp))
-                        for (s in p.segments) Column(Modifier.padding(bottom = 2.dp)) {
-                            RubyCaptionText(s.text, s.ruby, langColor(s.lang), Tokens.typeBody.sp)
-                            if (s.lang == "ja" && s.romaji.isNotEmpty())
-                                Text(s.romaji, color = Tokens.muted, fontSize = 12.sp, fontStyle = FontStyle.Italic, lineHeight = 18.sp)
-                        }
+                    ParagraphBlock(p.speaker, state.speakerName(p.speaker), p.segments, size) { seg ->
+                        // older sentences fade: the newest is full strength, then 0.88, 0.76 ... down to 0.5
+                        val fromEnd = lastIndex - state.segments.indexOfFirst { it.id == seg.id } + if (partials.isNotEmpty()) 1 else 0
+                        (1f - 0.12f * fromEnd).coerceAtLeast(0.5f)
                     }
                 }
                 if (partials.isNotEmpty()) item(key = "partial") {
                     Column {
-                        for ((ch, text) in partials)
-                            Text("$text▍", color = Tokens.muted, fontSize = Tokens.typeBody.sp, lineHeight = (Tokens.typeBody * Tokens.typeLineHeight).sp,
-                                modifier = Modifier.padding(top = if (ch == "mic") 4.dp else 0.dp))
+                        for ((_, text) in partials)
+                            Text("$text▍", color = Tokens.paperDim, fontFamily = Fraunces, fontSize = size.sp, lineHeight = (size * 1.3f).sp)
                     }
                 }
             }
+            // read by TalkBack only; announces at most every few seconds
+            Box(Modifier.size(1.dp).align(Alignment.TopStart).semantics { contentDescription = announce; liveRegion = LiveRegionMode.Polite })
             if (!following && itemCount > 0)
-                JumpToLive({ following = true; scope.launch { list.animateScrollToItem(itemCount - 1, Int.MAX_VALUE) } },
+                JumpPill({ following = true; scope.launch { list.animateScrollToItem(itemCount - 1, Int.MAX_VALUE) } },
                     Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
         }
         if (state.notice.isNotEmpty())
-            Text(state.notice, color = if (state.noticeIsError) Tokens.danger else Tokens.muted, fontSize = 13.sp,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp))
-        Row(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (state.recording) StopPill(onStop) else StartPill(onStart, enabled = state.connection == Connection.Connected && state.engineStatus == "ready")
-            Spacer(Modifier.weight(1f))
-            GhostButton("Copy", {
-                clipboard.setText(AnnotatedString(paragraphs.joinToString("\n\n") { p ->
-                    state.speakerName(p.speaker) + "\n" + p.segments.joinToString("\n") { it.text }
-                }))
-            })
+            Text(state.notice, color = if (state.noticeIsError) MaterialTheme.colorScheme.error else Tokens.paperDim, style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp))
+        Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 12.dp), contentAlignment = Alignment.Center) {
+            if (state.recording) BigPill("Stop", "Stop recording", Tokens.sumiHigh, Tokens.paper, compact, onStop) {
+                Box(Modifier.size(14.dp).background(Tokens.paper, RoundedCornerShape(3.dp)))
+            } else BigPill("Start live", "Start recording", Tokens.vermilion, Color.White, compact, onStart,
+                enabled = state.connection == Connection.Connected && state.engineStatus == "ready") {
+                Box(Modifier.size(14.dp).background(Tokens.vermilion, CircleShape))
+            }
         }
     }
+}
+
+/** The one big action, pill-shaped with its glyph in a dark disc at the trailing edge. */
+@Composable
+private fun BigPill(label: String, description: String, container: Color, content: Color, compact: Boolean, onClick: () -> Unit, enabled: Boolean = true, glyph: @Composable () -> Unit) {
+    val h = if (compact) 52.dp else 64.dp
+    Row(
+        Modifier.widthIn(max = 520.dp).fillMaxWidth().height(h).alpha(if (enabled) 1f else 0.4f).clip(CircleShape).background(container)
+            .then(if (enabled) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .semantics { contentDescription = description; role = Role.Button }
+            .padding(start = 28.dp, end = if (compact) 6.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = content, fontFamily = DmSans, fontWeight = FontWeight.SemiBold, fontSize = if (compact) 16.sp else 18.sp, modifier = Modifier.weight(1f))
+        Box(Modifier.size(h - 16.dp).background(Tokens.sumi, CircleShape), contentAlignment = Alignment.Center) { glyph() }
+    }
+}
+
+@Composable
+private fun TopBar(state: SessionState, compact: Boolean, scaleIx: Int, onBack: () -> Unit, onSize: () -> Unit, onCopy: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(if (compact) 48.dp else 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onBack, Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to home", tint = Tokens.paper) }
+        val live = state.recording && state.connection == Connection.Connected
+        val (dot, label) = when {
+            state.connection != Connection.Connected -> Tokens.paperDim to if (state.connection == Connection.Connecting) "CONNECTING" else "OFFLINE"
+            live -> Tokens.vermilion to "LIVE  ${formatElapsed(state.elapsed)}"
+            state.engineStatus == "ready" -> Tokens.paper to "READY"
+            state.engineStatus == "error" -> MaterialTheme.colorScheme.error to "ENGINE ERROR"
+            else -> Tokens.paperDim to "LOADING ENGINE"
+        }
+        Row(Modifier.weight(1f).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).background(dot, CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text(label, style = MonoLabel.copy(fontSize = 12.sp), color = if (live) Tokens.vermilion else Tokens.paper, maxLines = 1)
+            if (live && !compact) { Spacer(Modifier.width(10.dp)); Text("%.1fs".format(state.lag), style = MonoLabel, color = Tokens.paperDim) }
+        }
+        IconButton(onSize, Modifier.size(48.dp)) { Icon(Icons.Rounded.FormatSize, "Text size, ${TextScaleNames[scaleIx]}. Tap to change.", tint = Tokens.paper) }
+        IconButton(onCopy, Modifier.size(48.dp)) { Icon(Icons.Rounded.ContentCopy, "Copy transcript", tint = Tokens.paper) }
+    }
+}
+
+/** A slim scrolling bar graph of how loud the room (and the microphone) has been over the last few seconds. Decorative for TalkBack. */
+@Composable
+private fun LevelMeter(state: SessionState, modifier: Modifier = Modifier) {
+    val history = remember { mutableStateListOf<Float>().apply { repeat(48) { add(0f) } } }
+    LaunchedEffect(state.micLevel, state.sysLevel, state.elapsed, state.recording) {
+        history.removeAt(0)
+        history.add(if (state.recording) maxOf(state.micLevel, state.sysLevel).toFloat().coerceIn(0f, 1f) else 0f)
+    }
+    Canvas(modifier.fillMaxWidth().height(20.dp).semantics { contentDescription = "" }) {
+        val n = history.size
+        val gap = 3.dp.toPx()
+        val bw = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
+        for ((i, v) in history.withIndex()) {
+            val h = (3.dp.toPx() + v * (size.height - 3.dp.toPx())).coerceAtMost(size.height)
+            val recent = i / (n - 1f)
+            val c = if (v > 0.92f) Tokens.vermilion else Tokens.paper.copy(alpha = 0.16f + 0.5f * recent * (if (v > 0.02f) 1f else 0.4f))
+            drawRoundRect(c, Offset(i * (bw + gap), (size.height - h) / 2f), Size(bw, h), CornerRadius(bw / 2f))
+        }
+    }
+}
+
+@Composable
+private fun JumpPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.height(44.dp).clip(CircleShape).background(Tokens.sumiHigh).border(1.dp, Color.White.copy(alpha = Tokens.alphaHairlineStrong), CircleShape)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) { Text("Jump to live ↓", color = Tokens.paper, style = MaterialTheme.typography.labelLarge) }
 }
 
 /** Soft fade so lines scrolling off the top never clip harshly. */
 private fun Modifier.fadeTopEdge(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
     drawContent()
-    drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = 28.dp.toPx()), blendMode = BlendMode.DstIn)
-}
-
-@Composable
-private fun Header(state: SessionState, computer: String, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-        GhostButton("‹ Back", onBack)
-        val (color, label) = when {
-            state.connection != Connection.Connected -> Tokens.statusLoading to if (state.connection == Connection.Connecting) "Connecting…" else "Offline"
-            state.recording -> Tokens.statusLive to "Live ${formatElapsed(state.elapsed)}"
-            state.engineStatus == "ready" -> Tokens.statusReady to "Ready"
-            state.engineStatus == "error" -> Tokens.statusError to "Engine error"
-            else -> Tokens.statusLoading to "Loading engine…"
-        }
-        Spacer(Modifier.weight(1f))
-        StatusDot(color); Spacer(Modifier.width(8.dp))
-        Text(label, color = Tokens.ink, fontSize = 14.sp)
-        if (state.recording) { Spacer(Modifier.width(8.dp)); LatencyPill(state.lag) }
-    }
+    drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = 40.dp.toPx()), blendMode = BlendMode.DstIn)
 }
 
 @Composable
@@ -159,5 +246,7 @@ private fun EmptyHint(state: SessionState) {
         state.recording -> "Listening…"
         else -> "Press Start, or start recording on the computer."
     }
-    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) { Text(text, color = Tokens.muted, fontSize = 14.sp) }
+    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = Tokens.paperDim, fontFamily = Fraunces, fontSize = 20.sp, lineHeight = 28.sp, textAlign = TextAlign.Center)
+    }
 }

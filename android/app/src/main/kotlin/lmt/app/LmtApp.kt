@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import lmt.session.Api
 import lmt.session.ApiResult
@@ -29,6 +31,23 @@ class LmtApp : Application() {
 /** The most recent finished meeting, for the home screen card. */
 data class LastMeeting(val summary: SessionSummary, val lines: List<String>)
 
+/** One row of the Meetings list: the summary plus the last lines, fetched per session. */
+data class MeetingRow(val summary: SessionSummary, val lines: List<String>)
+
+sealed interface MeetingsState {
+    data object Idle : MeetingsState
+    data object Loading : MeetingsState
+    data class Loaded(val rows: List<MeetingRow>) : MeetingsState
+    data class Failed(val message: String) : MeetingsState
+}
+
+sealed interface DetailState {
+    data object Idle : DetailState
+    data object Loading : DetailState
+    data class Loaded(val summary: SessionSummary?, val session: lmt.protocol.Session) : DetailState
+    data class Failed(val message: String) : DetailState
+}
+
 sealed interface PairOutcome {
     data object Success : PairOutcome
     data class Failed(val message: String) : PairOutcome
@@ -45,6 +64,13 @@ class Repository(context: Context) {
     val authLost = MutableStateFlow(false)
     val last = MutableStateFlow<LastMeeting?>(null)
     val notice = MutableStateFlow("")
+    val meetings = MutableStateFlow<MeetingsState>(MeetingsState.Idle)
+    val detail = MutableStateFlow<DetailState>(DetailState.Idle)
+
+    private val prefs = context.getSharedPreferences("lmt_prefs", Context.MODE_PRIVATE)
+    /** Index into the live view's text sizes (small, normal, large, extra large). Set in Settings or on the live view. */
+    val textScale = MutableStateFlow(prefs.getInt("text_scale", 1))
+    fun setTextScale(ix: Int) { textScale.value = ix; prefs.edit().putInt("text_scale", ix).apply() }
 
     private val current = MutableStateFlow<CaptionSource?>(null)
     val source: CaptionSource? get() = current.value
@@ -88,13 +114,13 @@ class Repository(context: Context) {
 
     /** Debug builds only: the emulator reaches this computer at 10.0.2.2 as a loopback client, which needs no token. */
     fun useEmulatorHost() {
-        val p = Pairing(DEV_HOST, "This computer (emulator)", "", null)
+        val p = Pairing(DEV_HOST, "This computer", "", null)
         store.save(p); authLost.value = false; pairing.value = p
         disconnect(); connect()
     }
 
     fun unpair() {
-        disconnect(); store.clear(); pairing.value = null; authLost.value = false; last.value = null; notice.value = ""
+        disconnect(); store.clear(); pairing.value = null; authLost.value = false; last.value = null; notice.value = ""; meetings.value = MeetingsState.Idle
     }
 
     /** Start/stop through the documented HTTP endpoints: the server picks the default mic and speaker monitor. */
@@ -118,6 +144,47 @@ class Repository(context: Context) {
             val detail = (api.session(p.host, p.token, s.id) as? ApiResult.Ok)?.value
             last.value = LastMeeting(s, detail?.segments?.takeLast(2)?.map { it.text }.orEmpty())
         }
+    }
+
+    /** Past meetings for the Meetings tab. Details (last lines) are fetched in parallel for the newest few. */
+    fun refreshMeetings() {
+        val p = pairing.value ?: run { meetings.value = MeetingsState.Idle; return }
+        if (meetings.value !is MeetingsState.Loaded) meetings.value = MeetingsState.Loading
+        scope.launch {
+            when (val list = api.sessions(p.host, p.token, limit = 30)) {
+                is ApiResult.Unauthorized -> { authLost.value = true; meetings.value = MeetingsState.Idle }
+                is ApiResult.Failed -> meetings.value = MeetingsState.Failed(friendly(list.message))
+                is ApiResult.Ok -> {
+                    val finished = list.value.filter { !it.live }
+                    val rows = finished.mapIndexed { i, s ->
+                        async(Dispatchers.IO) {
+                            val lines = if (i < 12) (api.session(p.host, p.token, s.id) as? ApiResult.Ok)?.value?.segments?.takeLast(2)?.map { it.text }.orEmpty() else emptyList()
+                            MeetingRow(s, lines)
+                        }
+                    }.awaitAll()
+                    meetings.value = MeetingsState.Loaded(rows)
+                }
+            }
+        }
+    }
+
+    /** One saved meeting for the reader screen. */
+    fun openMeeting(id: String) {
+        val p = pairing.value ?: return
+        detail.value = DetailState.Loading
+        scope.launch {
+            when (val r = api.session(p.host, p.token, id)) {
+                is ApiResult.Unauthorized -> { authLost.value = true; detail.value = DetailState.Failed("Pairing was removed on the computer.") }
+                is ApiResult.Failed -> detail.value = DetailState.Failed(friendly(r.message))
+                is ApiResult.Ok -> detail.value = DetailState.Loaded((meetings.value as? MeetingsState.Loaded)?.rows?.firstOrNull { it.summary.id == id }?.summary, r.value)
+            }
+        }
+    }
+
+    /** The computer renders the export (md, txt, srt, json), so the phone and the desktop always agree. */
+    suspend fun export(id: String, fmt: String): ApiResult<String> {
+        val p = pairing.value ?: return ApiResult.Failed("Not paired")
+        return api.export(p.host, p.token, id, fmt)
     }
 
     private fun friendly(m: String) = if (m.contains("timeout", true) || m.contains("failed to connect", true) || m.contains("unreachable", true))

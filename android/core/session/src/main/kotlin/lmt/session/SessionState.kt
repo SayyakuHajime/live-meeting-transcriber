@@ -24,6 +24,9 @@ data class SessionState(
     /** Words still being spoken, by channel ("sys", "mic"). Replaced, never appended. */
     val partial: Map<String, String> = emptyMap(),
     val lag: Double = 0.0,
+    /** Loudness 0..1 of the microphone and of the system audio, about five times a second while recording. */
+    val micLevel: Double = 0.0,
+    val sysLevel: Double = 0.0,
     val elapsed: Double = 0.0,
     val notice: String = "",
     val noticeIsError: Boolean = false,
@@ -72,7 +75,7 @@ fun SessionState.reduce(m: ServerMessage): SessionState = when (m) {
     }
     is ServerMessage.Speakers -> copy(names = names + m.speakers.associate { it.key to it.name })
     is ServerMessage.Title -> copy(title = m.title)
-    is ServerMessage.Levels -> copy(lag = m.lag, elapsed = m.elapsed)
+    is ServerMessage.Levels -> copy(lag = m.lag, elapsed = m.elapsed, micLevel = m.mic.coerceIn(0.0, 1.0), sysLevel = m.sys.coerceIn(0.0, 1.0))
     is ServerMessage.Notice -> copy(notice = m.message, noticeIsError = m.error)
     is ServerMessage.Ambient, is ServerMessage.Gpu, is ServerMessage.Unknown -> this
 }

@@ -21,6 +21,17 @@ object Tokens {
     val speakerOthers = Color(0xFF60A5FA)
     val langJa = Color(0xFFFCA5A5)
     val langEn = Color(0xFF93C5FD)
+    val sumi = Color(0xFF0E0F13)
+    val sumiRaised = Color(0xFF17181E)
+    val sumiHigh = Color(0xFF22242B)
+    val paper = Color(0xFFF3F0EA)
+    val paperDim = Color(0xFFA3A19B)
+    val vermilion = Color(0xFFF0483E)
+    val domeDim = Color(0xFF3A1618)
+    val domeLine = Color(0xFF7A3033)
+    val barIdle = Color(0xFF2A2D36)
+    val rose = Color(0xFFF5B8B0)
+    val sky = Color(0xFF9CC4F2)
     val speakerPalette = listOf(Color(0xFF6FB4EE), Color(0xFFB6A0F2), Color(0xFFEE93B8), Color(0xFFD9C473), Color(0xFF77CC9F), Color(0xFFF0A06E), Color(0xFF7FD0D6))
     const val alphaHairline = 0.1f
     const val alphaHairlineStrong = 0.12f

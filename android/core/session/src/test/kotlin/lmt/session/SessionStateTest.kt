@@ -64,4 +64,11 @@ class SessionStateTest {
     @Test fun backoffGrowsThenStops() {
         assertEquals(listOf(1000L, 2000L, 4000L, 8000L, 15000L, 15000L), (0..5).map { CaptionClient.backoffMillis(it) })
     }
+
+    @Test fun levelsKeepTheLoudnessOfBothChannelsClamped() {
+        val s = SessionState().reduce(ServerMessage.Levels(mic = 0.25, sys = 1.7, lag = 0.4, elapsed = 12.0))
+        assertEquals(0.25, s.micLevel)
+        assertEquals(1.0, s.sysLevel, "values above 1 are clamped")
+        assertEquals(12.0, s.elapsed)
+    }
 }

@@ -17,10 +17,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import lmt.app.ui.LmtRoot
 import lmt.app.ui.LmtTheme
+import lmt.session.HomeStatus
 import lmt.session.PairLink
 
 class MainActivity : ComponentActivity() {
     private var pendingLink by mutableStateOf<PairLink?>(null)
+    /** Debug builds only: `adb shell am start -n lmt.app/.MainActivity --es lmt_status Connecting` forces a Home state for screenshots. */
+    private var debugStatus by mutableStateOf<HomeStatus?>(null)
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) CaptionService.start(this)       // without the permission there is no visible notification; the app still works
@@ -34,17 +37,20 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         pendingLink = linkFrom(intent)
+        debugStatus = statusFrom(intent)
         val repo = (application as LmtApp).repo
         val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         setContent {
             LmtTheme {
-                LmtRoot(repo, debuggable, version, pendingLink, onLinkShown = { pendingLink = null }, onStartLive = ::startLive)
+                LmtRoot(repo, debuggable, version, pendingLink, onLinkShown = { pendingLink = null }, onStartLive = ::startLive, debugStatus = debugStatus)
             }
         }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); linkFrom(intent)?.let { pendingLink = it } }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); linkFrom(intent)?.let { pendingLink = it }; debugStatus = statusFrom(intent) }
+
+    private fun statusFrom(i: Intent?): HomeStatus? = i?.getStringExtra("lmt_status")?.let { n -> HomeStatus.entries.firstOrNull { it.name.equals(n, true) } }
 
     override fun onStart() { super.onStart(); (application as LmtApp).repo.acquire() }
     override fun onStop() { super.onStop(); (application as LmtApp).repo.release() }
