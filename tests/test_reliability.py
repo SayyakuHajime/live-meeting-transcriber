@@ -158,6 +158,33 @@ async def test_broadcast_without_clients_does_no_work():
     await app.broadcast({"type": "levels", "bad": object()})            # would raise if it serialised
 
 
+async def test_broadcast_serializes_once_for_multiple_clients(monkeypatch):
+    import json
+    from lmt import server
+
+    calls = 0
+    real_dumps = json.dumps
+
+    def counting_dumps(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return real_dumps(*args, **kwargs)
+
+    monkeypatch.setattr(server.json, "dumps", counting_dumps)
+    app = App.__new__(App)
+    c1, c2, c3 = SlowClient(0), SlowClient(0), SlowClient(0)
+    app.clients = {c1, c2, c3}
+    await app.broadcast({"type": "levels", "mic": 0.5})
+    assert calls == 1 and c1.got == c2.got == c3.got and len(c1.got) == 1
+
+    # Single-client fast path also serializes once and delivers identically.
+    calls = 0
+    c4 = SlowClient(0)
+    app.clients = {c4}
+    await app.broadcast({"type": "levels", "mic": 0.25})
+    assert calls == 1 and c4.got == ['{"type": "levels", "mic": 0.25}']
+
+
 async def test_start_message_with_bad_values_is_refused_with_an_error():
     app = App.__new__(App)
     sent = []

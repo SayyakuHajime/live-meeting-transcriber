@@ -79,3 +79,72 @@ async def test_http_endpoints(data):
         assert (await c.get("/api/sessions/2020-01-01_000000")).status == 404
         assert (await c.get("/api/sessions/..%2F..%2Fetc")).status == 404
         assert (await c.get("/api/sessions?limit=abc")).status == 400
+
+
+def test_list_sessions_cache_hits_and_invalidates_on_file_changes(data, monkeypatch):
+    import os
+
+    sessions.clear_cache()
+    opens = 0
+    real_open = Path.open
+
+    def counting_open(self, *args, **kwargs):
+        nonlocal opens
+        if self.name == "transcript.jsonl":
+            opens += 1
+        return real_open(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", counting_open)
+
+    # First call parses both finished sessions from disk.
+    first = sessions.list_sessions(data)
+    assert opens == 2
+
+    # Repeated poll does zero JSONL disk parsing.
+    second = sessions.list_sessions(data)
+    assert opens == 2 and second == first
+
+    # Mutating a returned summary must not corrupt the cached entry.
+    second[0]["title"] = "Mutated"
+    second[0]["languages"].append("zz")
+    third = sessions.list_sessions(data)
+    assert opens == 2 and third[0]["title"] == "Untitled meeting" and third[0]["languages"] == ["ja"]
+
+    # Modifying transcript.jsonl (append a new segment) invalidates only that session.
+    sid_old = "2026-12-03_200449"
+    tpath = data / "sessions" / sid_old / "transcript.jsonl"
+    with real_open(tpath, "a", encoding="utf-8") as f:
+        f.write(json.dumps(seg(2, "sys:2", "one more line", 6, 8, lang="id")) + "\n")
+    updated = sessions.list_sessions(data)
+    assert opens == 3
+    old_item = next(s for s in updated if s["id"] == sid_old)
+    assert old_item["segments"] == 3 and old_item["words"] == 8 and old_item["languages"] == ["en", "id"]
+
+    # Modifying meta.json (or adding it when previously missing) invalidates only that session.
+    sid_new = "2026-12-05_101500"
+    mpath = data / "sessions" / sid_new / "meta.json"
+    mpath.write_text(json.dumps({"title": "Renamed class"}))
+    updated2 = sessions.list_sessions(data)
+    assert opens == 4
+    assert next(s for s in updated2 if s["id"] == sid_new)["title"] == "Renamed class"
+
+    # Touching meta.json mtime with same-length title still invalidates.
+    st = mpath.stat()
+    mpath.write_text(json.dumps({"title": "Changed class"}))
+    os.utime(mpath, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+    updated3 = sessions.list_sessions(data)
+    assert opens == 5
+    assert next(s for s in updated3 if s["id"] == sid_new)["title"] == "Changed class"
+
+    # Live session is always served from memory and never hits or pollutes the disk cache.
+    live = Transcript(sid_old, title="Live override")
+    live.segments.append(sessions.Segment(0, "sys", "sys:1", "fresh live words", 0.0, 2.5))
+    with_live = sessions.list_sessions(data, live=live)
+    assert opens == 5
+    live_item = next(s for s in with_live if s["id"] == sid_old)
+    assert live_item["live"] is True and live_item["title"] == "Live override" and live_item["words"] == 3
+
+    # After live ends, the cached on-disk summary is still intact.
+    after_live = sessions.list_sessions(data)
+    assert opens == 5
+    assert next(s for s in after_live if s["id"] == sid_old)["live"] is False

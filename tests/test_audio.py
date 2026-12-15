@@ -26,3 +26,5 @@ async def test_file_feed_is_paced_and_chunked(tmp_path):
     assert 9 <= len(chunks) <= 11 and all(len(c) <= audio.CHUNK_BYTES for c in chunks)
     assert 0.05 < time.monotonic() - t0 < 1.0     # ~0.1 s at 10x, not instant, not real time
     assert audio.rms_level(chunks[3]) > 0.1 and audio.rms_level(b"\x00" * 3200) == 0.0
+    assert audio.rms_level(b"") == 0.0 and audio.rms_level(b"\x01") == 0.0
+    assert audio.rms_level(chunks[3] + b"\xff") == audio.rms_level(chunks[3])

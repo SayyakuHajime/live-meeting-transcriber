@@ -20,6 +20,7 @@ from .transcript import Transcript
 LANGUAGES = {"en-US", "ja-JP", "auto", "mix"}
 
 UI_DIR = Path(__file__).parent / "ui"
+_MODELS_VIEW = {k: {"label": v["label"], "languages": v["languages"]} for k, v in MODELS.items()}
 
 
 class App:
@@ -46,7 +47,10 @@ class App:
                 self.clients.discard(ws)
                 ws.force_close()
 
-        await asyncio.gather(*(send(ws) for ws in list(self.clients)))
+        if len(self.clients) == 1:
+            await send(next(iter(self.clients)))
+        else:
+            await asyncio.gather(*(send(ws) for ws in list(self.clients)))
 
     def engine_view(self) -> tuple[str, str]:
         """(status, detail) shown to the windows. In mixed mode "ready" means Whisper is loaded."""
@@ -75,7 +79,7 @@ class App:
             "type": "state", "protocol": PROTOCOL,
             "engine": {"status": status, "error": self.engine.error, "detail": detail,
                        "model": self.engine.model_key, "language": self.language,
-                       "models": {k: {"label": v["label"], "languages": v["languages"]} for k, v in MODELS.items()}},
+                       "models": _MODELS_VIEW},
             "devices": self.devices, "demo": bool(self.demo), "gpu": self._gpu,
             "recording": self.pipeline.recording, "session": t.snapshot() if t else None,
         }

@@ -47,7 +47,7 @@ class UtteranceCutter:
 
         if len(self.buf) < BYTES_PER_SEC // 4:
             return [], None
-        audio = np.frombuffer(bytes(self.buf), dtype=np.int16).astype(np.float32) / 32768.0
+        audio = np.frombuffer(self.buf, dtype=np.int16).astype(np.float32) / 32768.0
         pad = int(0.1 * RATE)               # the VAD pads span ends by this much; real silence is shorter by it
         spans = get_speech_timestamps(audio, VadOptions(
             min_silence_duration_ms=int(self.silence * 1000), speech_pad_ms=100,

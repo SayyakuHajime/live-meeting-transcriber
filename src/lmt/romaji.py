@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 _JA = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]")
+_WO = re.compile(r"\bwo\b")
 _cutlet = None
 _broken = False
 
@@ -26,7 +27,7 @@ def to_romaji(text: str) -> str:
     except Exception:  # missing dictionary, odd input: captions must never fail because of romaji
         _broken = True
         return ""
-    out = re.sub(r"\bwo\b", "o", out)          # standard Hepburn writes を as "o"
+    out = _WO.sub("o", out)                    # standard Hepburn writes を as "o"
     return out.lower()
 
 

@@ -6,13 +6,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
+import struct
 import subprocess
 import sys
-from array import array
 from collections.abc import AsyncIterator
 
 RATE = 16000
 CHUNK_BYTES = RATE * 2 // 10  # 100 ms of s16le mono
+_UNPACK_CHUNK = struct.Struct(f"<{CHUNK_BYTES // 2}h").unpack
 
 
 def _run(*args: str) -> str:
@@ -44,11 +46,14 @@ def list_sources() -> dict:
 
 def rms_level(chunk: bytes) -> float:
     """0..1 loudness of an s16le chunk (RMS, sqrt-scaled so quiet speech is visible)."""
-    if len(chunk) < 2:
+    n_samples = len(chunk) // 2
+    if n_samples < 1:
         return 0.0
-    a = array("h")
-    a.frombytes(chunk[: len(chunk) // 2 * 2])
-    rms = (sum(x * x for x in a) / len(a)) ** 0.5 / 32768.0
+    if len(chunk) == CHUNK_BYTES:
+        samples = _UNPACK_CHUNK(chunk)
+    else:
+        samples = struct.unpack_from(f"<{n_samples}h", chunk)
+    rms = (math.sumprod(samples, samples) / n_samples) ** 0.5 / 32768.0
     return min(1.0, rms ** 0.5 * 1.6)
 
 

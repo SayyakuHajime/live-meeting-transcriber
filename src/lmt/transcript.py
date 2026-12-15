@@ -1,10 +1,10 @@
 """Transcript model: segments, speaker registry, echo filter, persistence and exports."""
 from __future__ import annotations
 
-import difflib
+import bisect
 import json
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import security
@@ -36,11 +36,24 @@ class Segment:
     lang: str = ""        # 'id' | 'ja' | 'en' when known (Whisper mode), else ''
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        return {
+            "id": self.id,
+            "channel": self.channel,
+            "speaker": self.speaker,
+            "text": self.text,
+            "start": self.start,
+            "end": self.end,
+            "romaji": self.romaji,
+            "ruby": [list(pair) for pair in self.ruby] if self.ruby else [],
+            "lang": self.lang,
+        }
+
+
+_NORM_RE = re.compile(r"[^a-z0-9' ]+")
 
 
 def _norm(s: str) -> str:
-    return re.sub(r"[^a-z0-9' ]+", "", s.lower()).strip()
+    return _NORM_RE.sub("", s.lower()).strip()
 
 
 _ECHO_TOKEN = re.compile(r"[a-z0-9']+|[\u3040-\u30ff\u3400-\u9fff]+")
@@ -145,8 +158,12 @@ class Transcript:
         if len(mine) < 3:
             return False
         pool: dict[str, int] = {}
+        lo = seg.start - window
+        hi = seg.end + window
         for o in self.segments:
-            if o.channel == SYS and o.end >= seg.start - window and o.start <= seg.end + window:
+            if o.start > hi:
+                break
+            if o.channel == SYS and o.end >= lo:
                 for w in echo_tokens(o.text):
                     pool[w] = pool.get(w, 0) + 1
         hit = 0
@@ -166,8 +183,11 @@ class Transcript:
             if self.is_echo(seg):
                 continue
             self._next_id += 1
-            self.segments.append(seg)
-            self.segments.sort(key=lambda s: (s.start, s.id))
+            if not self.segments or (seg.start, seg.id) >= (self.segments[-1].start, self.segments[-1].id):
+                self.segments.append(seg)
+            else:
+                idx = bisect.bisect_right(self.segments, (seg.start, seg.id), key=lambda s: (s.start, s.id))
+                self.segments.insert(idx, seg)
             added.append(seg)
             self._append(seg)
         return added
@@ -191,11 +211,12 @@ class Transcript:
         self._save_meta()
 
     def snapshot(self) -> dict:
+        speakers = self.speaker_summary()
         return {
             "session_id": self.session_id, "title": self.title,
             "segments": [s.to_dict() for s in self.segments],
-            "names": {s["key"]: s["name"] for s in self.speaker_summary()},
-            "speakers": self.speaker_summary(),
+            "names": {s["key"]: s["name"] for s in speakers},
+            "speakers": speakers,
         }
 
     # ---- exports --------------------------------------------------------
